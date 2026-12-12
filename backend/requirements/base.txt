@@ -1,0 +1,11 @@
+# Dépendances d'exécution — versions épinglées (reproductibilité).
+# Django 5.2 = version LTS (support de sécurité jusqu'en avril 2028).
+Django==5.2.20
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+drf-spectacular==0.30.0
+django-cors-headers==4.9.0
+django-environ==0.14.0
+whitenoise==6.12.0
+argon2-cffi==25.1.0
+psycopg[binary]==3.3.10

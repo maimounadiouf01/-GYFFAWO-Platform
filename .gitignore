@@ -1,0 +1,41 @@
+# Secrets — ne JAMAIS versionner
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django
+backend/staticfiles/
+backend/private_files/
+*.sqlite3
+*.log
+
+# Données & sauvegardes (ne jamais versionner de données de santé)
+*.dump
+*.sql.gz
+backups/
+private_files/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

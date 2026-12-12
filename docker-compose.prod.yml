@@ -1,0 +1,61 @@
+# BASE de production — à compléter avant tout déploiement réel (voir docs/03-deploiement.md).
+# Usage : docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# Différences avec le développement :
+#   - image "prod" (gunicorn, pas de code monté, pas d'outils de test) ;
+#   - base de données NON exposée sur l'hôte ;
+#   - DEBUG désactivé, cookies/HSTS sécurisés (config.settings.prod) ;
+#   - système de fichiers du conteneur en lecture seule.
+# À AJOUTER lors de la mise en production (non inclus volontairement) :
+#   - Nginx (reverse proxy, TLS, X-Forwarded-For) ; le backend n'est exposé qu'à lui ;
+#   - sauvegardes chiffrées + test de restauration ; secrets via Docker secrets / gestionnaire.
+name: gyffawo-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt: ["no-new-privileges:true"]
+
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    restart: always
+    env_file: .env.prod
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      PRIVATE_FILES_ROOT: /var/lib/gyffawo/private
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60 --access-logfile -"
+    volumes:
+      - private_files:/var/lib/gyffawo/private
+    expose:
+      - "8000"          # visible uniquement par les autres conteneurs (Nginx à venir)
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+networks:
+  internal:
+
+volumes:
+  pgdata:
+  private_files:
