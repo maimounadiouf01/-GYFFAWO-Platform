@@ -1,66 +1,121 @@
-from django.db import IntegrityError, transaction
-from rest_framework import mixins, viewsets
-from rest_framework.exceptions import ValidationError
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.filters import SearchFilter
+from rest_framework.response import Response
 
-from apps.accounts.permissions import IsFieldClinician
-from apps.audit import services as audit
-from apps.audit.mixins import AuditDeniedMixin
+from apps.accounts.permissions import CanReadMedicalRecord, IsSuperAdmin
+from apps.accounts.roles import FIELD_CLINICIANS
+from apps.core.viewsets import SyncedRecordViewSet
 
-from . import policies
-from .serializers import PatientSerializer
+from . import policies, services
+from .models import Consent, EmergencyAccess
+from .serializers import (
+    ConsentSerializer,
+    EmergencyAccessSerializer,
+    LinkCodeSerializer,
+    PatientSerializer,
+)
 
 
-class PatientViewSet(
-    AuditDeniedMixin,
-    mixins.CreateModelMixin,
-    mixins.ListModelMixin,
-    mixins.RetrieveModelMixin,
-    viewsets.GenericViewSet,
-):
-    """Socle : liste / création / lecture. La logique métier viendra en phase 2."""
+class PatientViewSet(SyncedRecordViewSet):
+    """Patientes (profil administratif).
+
+    - Lecture : selon `patients.policies` (structure, référence, téléexpertise, bris de glace).
+    - Création / modification : sage-femme, infirmier·ère de la structure.
+    - Recherche : `?search=` (nom, prénom, n° de dossier, téléphone).
+    """
 
     serializer_class = PatientSerializer
-    permission_classes = [IsFieldClinician]
-    audit_resource_type = "patient"
+    permission_classes = [CanReadMedicalRecord]
+    entity = "patient"
+    owner_field = "created_by"
+    supports_void = False
+    filter_backends = [SearchFilter]
+    search_fields = ["last_name", "first_name", "record_number", "phone"]
 
     def get_queryset(self):
-        return policies.visible_to(self.request.user)
+        return policies.visible_patients(self.request.user).select_related("structure")
 
-    def perform_create(self, serializer):
+    def audit_metadata(self, instance):
+        return {"basis": policies.access_basis(self.request.user, instance)}
+
+    def check_can_create(self, serializer):
         user = self.request.user
+        if user.role not in FIELD_CLINICIANS:
+            self.permission_denied(self.request, "Création réservée aux soignants de terrain.")
         if not user.structure_id:
             raise ValidationError("Votre compte n'est rattaché à aucune structure.")
-        try:
-            with transaction.atomic():
-                patient = serializer.save(structure_id=user.structure_id, created_by=user)
-        except IntegrityError as exc:  # n° de dossier ou UUID déjà existant
-            raise ValidationError(
-                "Un dossier avec ce numéro (ou cet identifiant) existe déjà."
-            ) from exc
-        audit.record(
-            action="patient.create",
-            outcome=audit.Outcome.SUCCESS,
+
+    def create_extra(self, serializer):
+        user = self.request.user
+        return {"structure_id": user.structure_id, "created_by": user}
+
+    def check_can_write(self, instance):
+        if not policies.can_write(self.request.user, instance):
+            self.permission_denied(self.request, "Modification non autorisée.")
+
+    @extend_schema(request=None, responses={201: LinkCodeSerializer})
+    @action(detail=True, methods=["post"], url_path="link-code")
+    def link_code(self, request, pk=None):
+        """Génère le code (usage unique) permettant à la patiente de relier son compte."""
+        patient = self.get_object()
+        self.check_can_write(patient)
+        code, link = services.issue_link_code(patient, user=request.user, request=request)
+        return Response({"code": code, "expires_at": link.expires_at}, status=201)
+
+    @extend_schema(methods=["get"], responses={200: ConsentSerializer(many=True)})
+    @extend_schema(methods=["post"], request=ConsentSerializer, responses={201: ConsentSerializer})
+    @action(detail=True, methods=["get", "post"])
+    def consents(self, request, pk=None):
+        """Historique des consentements (le plus récent par type fait foi)."""
+        patient = self.get_object()
+        if request.method == "GET":
+            return Response(ConsentSerializer(patient.consents.all(), many=True).data)
+        self.check_can_write(patient)
+        serializer = ConsentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if serializer.validated_data["method"] == Consent.Method.ONLINE:
+            raise ValidationError({"method": ["Réservé au recueil en ligne par la patiente."]})
+        consent = services.record_consent(
+            patient, user=request.user, request=request, **serializer.validated_data
+        )
+        return Response(ConsentSerializer(consent).data, status=status.HTTP_201_CREATED)
+
+
+class EmergencyAccessViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Accès exceptionnel d'un super-administrateur à un dossier (« bris de glace »).
+
+    Justification obligatoire, durée limitée, lecture seule, journalisé et notifié.
+    """
+
+    queryset = EmergencyAccess.objects.none()  # schéma OpenAPI
+    serializer_class = EmergencyAccessSerializer
+    permission_classes = [IsSuperAdmin]
+
+    def get_queryset(self):
+        return EmergencyAccess.objects.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+        data = serializer.validated_data
+        serializer.instance = services.grant_emergency_access(
+            user=self.request.user,
+            patient_id=data["patient_id"],
+            justification=data["justification"],
+            minutes=data["duration_minutes"],
             request=self.request,
-            resource_type="patient",
-            resource_id=patient.pk,
         )
 
-    def list(self, request, *args, **kwargs):
-        audit.record(
-            action="patient.list",
-            outcome=audit.Outcome.SUCCESS,
-            request=request,
-            resource_type="patient",
-        )
-        return super().list(request, *args, **kwargs)
-
-    def retrieve(self, request, *args, **kwargs):
-        response = super().retrieve(request, *args, **kwargs)
-        audit.record(
-            action="patient.read",
-            outcome=audit.Outcome.SUCCESS,
-            request=request,
-            resource_type="patient",
-            resource_id=kwargs.get("pk"),
-        )
-        return response
+    @extend_schema(request=None, responses={200: EmergencyAccessSerializer})
+    @action(detail=True, methods=["post"])
+    def revoke(self, request, pk=None):
+        grant = self.get_object()
+        if grant.user_id != request.user.pk:
+            raise PermissionDenied()
+        grant = services.revoke_emergency_access(grant, user=request.user, request=request)
+        return Response(EmergencyAccessSerializer(grant).data)

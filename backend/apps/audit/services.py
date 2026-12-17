@@ -2,6 +2,8 @@
 
 import logging
 
+from django.conf import settings
+
 from .models import AuditLog
 
 logger = logging.getLogger(__name__)
@@ -14,12 +16,17 @@ class Outcome:
 
 
 def _client_ip(request) -> str | None:
+    """Adresse du client. X-Forwarded-For n'est lu que derrière un nombre connu de
+    proxies de confiance (TRUSTED_PROXY_COUNT) : on retient l'adresse ajoutée par
+    le dernier proxy de confiance, jamais la valeur (falsifiable) fournie par le client."""
     if request is None:
         return None
-    # En production, Nginx doit définir X-Forwarded-For (et écraser toute valeur cliente).
+    hops = getattr(settings, "TRUSTED_PROXY_COUNT", 0)
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[0].strip() or None
+    if hops > 0 and forwarded:
+        chain = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if len(chain) >= hops:
+            return chain[-hops]
     return request.META.get("REMOTE_ADDR") or None
 
 

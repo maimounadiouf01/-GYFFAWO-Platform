@@ -19,6 +19,7 @@ htmlcov/
 # Django
 backend/staticfiles/
 backend/private_files/
+backend/.test_private_files/
 *.sqlite3
 *.log
 

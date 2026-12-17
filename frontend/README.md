@@ -1,12 +1,9 @@
 # Frontend (à initialiser)
 
-Non initialisé dans ce socle (périmètre : backend, Docker, dépôt).
+Aucune interface n'est encore développée ; ce dossier est réservé au développeur Frontend.
 
-Cible : **React + TypeScript + Vite + Bootstrap (react-bootstrap)**, en **PWA** :
-- `vite-plugin-pwa` (service worker, cache des assets) ;
-- **IndexedDB** (Dexie) pour les données locales ;
-- **TanStack Query** pour le cache et la file de synchronisation ;
-- identifiants UUID générés côté client (le backend les accepte déjà à la création) ;
-- ne jamais stocker de jeton dans `localStorage`.
+- Guide d'intégration (stack recommandée, organisation, espaces, endpoints, authentification, erreurs) : [`../docs/05-guide-frontend.md`](../docs/05-guide-frontend.md)
+- Hors ligne et synchronisation : [`../docs/04-hors-ligne-synchronisation.md`](../docs/04-hors-ligne-synchronisation.md)
+- Contrat d'API : [`../docs/api/openapi.yaml`](../docs/api/openapi.yaml) (types : `npx openapi-typescript ../docs/api/openapi.yaml -o src/api/schema.d.ts`)
 
-Le contrat d'API est disponible en développement sur `/api/v1/schema/` (OpenAPI) et `/api/v1/docs/`.
+Rappels : le jeton d'accès reste **en mémoire** (jamais dans `localStorage`) ; le refresh est géré par cookie HttpOnly (`credentials: "include"` sur `/api/v1/auth/*`) ; aucune donnée médicale dans la console ou dans des outils d'analyse.

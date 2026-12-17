@@ -32,7 +32,11 @@ class UserManager(BaseUserManager):
 
 
 class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
-    """Utilisateur professionnel de la plateforme (connexion par e-mail)."""
+    """Compte de la plateforme (professionnel, administrateur ou patiente).
+
+    Connexion par e-mail. Le compte d'une patiente est DISTINCT de son dossier :
+    il y est relié par `patients.Patient.user` après vérification par un soignant.
+    """
 
     email = models.EmailField("e-mail", unique=True)
     first_name = models.CharField("prénom", max_length=100)
@@ -50,6 +54,9 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField("actif", default=True)
     is_staff = models.BooleanField("accès à l'admin Django", default=False)
     date_joined = models.DateTimeField(default=timezone.now)
+    # Protection contre les attaques par force brute (verrouillage temporaire).
+    failed_login_attempts = models.PositiveSmallIntegerField(default=0, editable=False)
+    locked_until = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = UserManager()
 
@@ -61,3 +68,7 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
 
     def __str__(self) -> str:
         return f"{self.first_name} {self.last_name} ({self.get_role_display()})"
+
+    @property
+    def is_locked(self) -> bool:
+        return bool(self.locked_until and self.locked_until > timezone.now())

@@ -9,7 +9,7 @@ Statut : acceptées (à revoir si le contexte change).
 `Role.ADMIN` et `Role.SUPER_ADMIN` sont exclus de `patients.policies.visible_to`. L'admin Django n'enregistre ni `Patient` ni futurs modèles cliniques. Un accès exceptionnel (« bris de glace ») devra être une fonction distincte, justifiée et tracée.
 
 ## ADR-0003 : JWT court + rotation/blacklist (provisoire)
-Voir `01-audit-stack.md`. À migrer vers refresh en cookie HttpOnly avant le pilote.
+**Remplacée par ADR-0008** (refresh en cookie HttpOnly), voir `0002-decisions-reprise.md`.
 
 ## ADR-0004 : pas d'`ATOMIC_REQUESTS`
 DRF annule la transaction sur toute erreur API gérée ; l'audit des accès refusés serait perdu. Transactions explicites dans les services.

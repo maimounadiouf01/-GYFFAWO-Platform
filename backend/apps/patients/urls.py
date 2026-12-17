@@ -1,7 +1,8 @@
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 
-from .views import PatientViewSet
+from .views import EmergencyAccessViewSet, PatientViewSet
 
-router = DefaultRouter()
+router = SimpleRouter()
+router.register("emergency-access", EmergencyAccessViewSet, basename="emergency-access")
 router.register("", PatientViewSet, basename="patient")
 urlpatterns = router.urls

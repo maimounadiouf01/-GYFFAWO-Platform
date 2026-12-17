@@ -8,7 +8,7 @@ Deux niveaux (défense en profondeur) :
 
 from rest_framework.permissions import BasePermission
 
-from .roles import FIELD_CLINICIANS, SPECIALISTS, Role
+from .roles import ADMINISTRATORS, CLINICIANS, FIELD_CLINICIANS, PATIENTS, SPECIALISTS, Role
 
 
 class HasRole(BasePermission):
@@ -29,5 +29,24 @@ class IsSpecialist(HasRole):
     allowed_roles = SPECIALISTS
 
 
+class IsClinician(HasRole):
+    allowed_roles = CLINICIANS
+
+
+class IsPatient(HasRole):
+    allowed_roles = PATIENTS
+
+
+class IsAdministrator(HasRole):
+    allowed_roles = ADMINISTRATORS
+
+
 class IsSuperAdmin(HasRole):
     allowed_roles = frozenset({Role.SUPER_ADMIN})
+
+
+class CanReadMedicalRecord(HasRole):
+    """Lecture du dossier médical : soignants, spécialistes, et super-administrateur
+    uniquement à travers un accès exceptionnel actif (vérifié par la politique d'objet)."""
+
+    allowed_roles = CLINICIANS | {Role.SUPER_ADMIN}

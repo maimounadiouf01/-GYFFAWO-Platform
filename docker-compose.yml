@@ -12,7 +12,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5432:5432"   # dev uniquement, limité à la machine locale
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"   # dev uniquement, limité à la machine locale
     networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -39,7 +39,7 @@ services:
       - ./backend:/app                              # rechargement à chaud
       - private_files:/var/lib/gyffawo/private      # documents médicaux (privé)
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     networks: [internal]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=3)"]

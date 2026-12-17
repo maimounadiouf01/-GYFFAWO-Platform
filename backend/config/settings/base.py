@@ -40,9 +40,13 @@ INSTALLED_APPS = [
     "apps.patients",
     "apps.care",
     "apps.alerts",
+    "apps.documents",
     "apps.teleexpertise",
-    "apps.ai_assistance",
+    "apps.appointments",
     "apps.notifications",
+    "apps.portal",
+    "apps.sync",
+    "apps.dashboard",
     "apps.audit",
 ]
 
@@ -119,19 +123,45 @@ STORAGES = {
 # (pas de MEDIA_URL). Servis uniquement par une vue authentifiée + auditée.
 PRIVATE_FILES_ROOT = Path(env("PRIVATE_FILES_ROOT", default=str(BASE_DIR / "private_files")))
 
+# Taille maximale d'un document médical téléversé (octets).
+DOCUMENT_MAX_BYTES = env.int("DOCUMENT_MAX_BYTES", default=10 * 1024 * 1024)
+
+# --- Cache -------------------------------------------------------------------
+# Cache en base PostgreSQL (table créée par la migration core.0001) : partagé
+# entre les processus gunicorn, indispensable pour que la limitation de débit
+# soit effective, sans ajouter Redis au MVP.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "gyffawo_cache",
+    }
+}
+
 # --- API ---------------------------------------------------------------------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "DEFAULT_PARSER_CLASSES": [
+        "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+        "rest_framework.parsers.FormParser",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.DefaultPagination",
     "PAGE_SIZE": 25,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "60/min", "user": "300/min", "login": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",
+        "user": "300/min",
+        "login": "10/min",
+        "register": "20/hour",
+        "link_code": "10/hour",
+    },
 }
 
 SIMPLE_JWT = {
@@ -143,16 +173,70 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
+    # Un changement de mot de passe invalide immédiatement les jetons d'accès émis.
+    "CHECK_REVOKE_TOKEN": True,
 }
+
+# Le jeton de renouvellement (refresh) est placé dans un cookie HttpOnly : il
+# n'est jamais lisible par JavaScript (protection contre le vol par XSS).
+JWT_REFRESH_COOKIE_NAME = "gyffawo_refresh"
+JWT_REFRESH_COOKIE_PATH = "/api/v1/auth/"
+JWT_REFRESH_COOKIE_SECURE = env.bool("JWT_REFRESH_COOKIE_SECURE", default=True)
+JWT_REFRESH_COOKIE_SAMESITE = env("JWT_REFRESH_COOKIE_SAMESITE", default="Lax")
+# Renvoi du refresh dans le corps JSON : réservé à un futur client mobile natif.
+JWT_REFRESH_IN_BODY = env.bool("JWT_REFRESH_IN_BODY", default=False)
+
+# --- Règles de fonctionnement GYFFAWO (non cliniques, paramétrables) ---------
+# Verrouillage d'un compte après N échecs de connexion consécutifs.
+LOGIN_MAX_FAILURES = env.int("LOGIN_MAX_FAILURES", default=5)
+LOGIN_LOCKOUT_MINUTES = env.int("LOGIN_LOCKOUT_MINUTES", default=15)
+# Inscription autonome des patientes.
+PATIENT_SELF_REGISTRATION = env.bool("PATIENT_SELF_REGISTRATION", default=True)
+# Durée de validité du code remis à une patiente pour relier son compte à son dossier.
+PATIENT_LINK_CODE_TTL_HOURS = env.int("PATIENT_LINK_CODE_TTL_HOURS", default=72)
+# Accès exceptionnel (« bris de glace ») du super-administrateur : durée maximale.
+EMERGENCY_ACCESS_MAX_MINUTES = env.int("EMERGENCY_ACCESS_MAX_MINUTES", default=60)
+# Rôles autorisés à enregistrer une prescription.
+# Décision du chef de projet (17/12/2026) : sages-femmes et infirmier·ères.
+PRESCRIBER_ROLES = env.list("PRESCRIBER_ROLES", default=["sage_femme", "infirmier"])
+# Durée pendant laquelle le gynécologue garde l'accès au dossier après la clôture
+# d'une téléexpertise. Décision du chef de projet (17/12/2026) : 30 jours.
+# Au-delà, une nouvelle demande (éventuellement adressée au même spécialiste) le rouvre.
+TELEEXPERTISE_ACCESS_AFTER_CLOSE_DAYS = env.int("TELEEXPERTISE_ACCESS_AFTER_CLOSE_DAYS", default=30)
+# Exiger un consentement enregistré avant toute demande de téléexpertise.
+# Décision du chef de projet (17/12/2026) : non exigé (l'indication relève du soignant) ;
+# à rediscuter après la présentation.
+TELEEXPERTISE_REQUIRES_CONSENT = env.bool("TELEEXPERTISE_REQUIRES_CONSENT", default=False)
+# Synchronisation : délai de stabilisation (s) avant qu'un changement soit
+# servi par /sync/pull/, et volumes maximums par appel.
+SYNC_SETTLE_SECONDS = env.int("SYNC_SETTLE_SECONDS", default=5)
+SYNC_PULL_MAX = env.int("SYNC_PULL_MAX", default=500)
+SYNC_PUSH_MAX = env.int("SYNC_PUSH_MAX", default=100)
+# Nombre de reverse proxies de confiance devant l'application (X-Forwarded-For).
+TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=0)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "GYFFAWO API",
     "DESCRIPTION": "API de la plateforme d'assistance gynécologique GYFFAWO.",
     "VERSION": APP_VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SCHEMA_PATH_PREFIX": r"/api/v1",
+    # Noms explicites des énumérations partagées par plusieurs ressources.
+    "ENUM_NAME_OVERRIDES": {
+        "EntryStatusEnum": "apps.core.models.EntryStatus",
+        "ConsultationStatusEnum": "apps.care.models.Consultation.Status",
+        "TeleexpertiseStatusEnum": "apps.teleexpertise.models.TeleexpertiseRequest.Status",
+        "AppointmentStatusEnum": "apps.appointments.models.Appointment.Status",
+        "AntecedentCategoryEnum": "apps.care.models.Antecedent.Category",
+        "ExamCategoryEnum": "apps.care.models.ExamResult.Category",
+        "DocumentCategoryEnum": "apps.documents.models.Document.Category",
+        "SelfReportCategoryEnum": "apps.care.models.PatientSelfReport.Category",
+    },
 }
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_CREDENTIALS = True  # nécessaire au cookie de refresh
 
 # URL de l'interface d'administration Django (configurable pour ne pas utiliser /admin/).
 # L'admin Django n'expose JAMAIS les modèles médicaux (voir docs/02-architecture.md).

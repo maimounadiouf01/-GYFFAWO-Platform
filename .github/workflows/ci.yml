@@ -36,6 +36,14 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py check --deploy --fail-level ERROR
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_SECRET_KEY: ci-only-deploy-check-key-not-secret-0123456789abcdef0123456789
+          DJANGO_ALLOWED_HOSTS: gyffawo.example.sn
+      # Contrat API : le schéma OpenAPI versionné doit être valide et à jour.
+      - run: python manage.py spectacular --validate --fail-on-warn --file ../docs/api/openapi.yaml
+      - run: git diff --exit-code -- ../docs/api/openapi.yaml
       - run: pytest
 
   docker:

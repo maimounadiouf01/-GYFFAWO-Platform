@@ -6,22 +6,33 @@ Plateforme d'assistance gynécologique combinant **intelligence artificielle** e
 
 ## État du projet
 
-Socle technique (phase 1). Disponible : authentification JWT, rôles et permissions, structures de santé, identité des patientes (socle), **journal d'audit immuable**, health checks, tests, Docker.
-À venir : voir [`docs/01-audit-stack.md`](docs/01-audit-stack.md) (plan par phases) et [`docs/02-architecture.md`](docs/02-architecture.md).
+**Backend : fonctionnel et testé (135 tests).** Il couvre l'authentification (refresh en cookie HttpOnly), 6 rôles avec des politiques d'accès par dossier, l'espace patiente, le dossier médical complet (versionné, sans suppression, historisé), la téléexpertise, les rendez-vous, les documents, les alertes, les notifications, le journal d'audit immuable, le bris de glace, les statistiques agrégées et la synchronisation hors ligne côté serveur.
+**Frontend : développé par l'équipe Frontend.** **Pas prêt pour un pilote** : voir [`docs/00-bilan-et-suivi.md`](docs/00-bilan-et-suivi.md).
+
+| Document | |
+|---|---|
+| [Bilan et suivi](docs/00-bilan-et-suivi.md) | Réalisé, restant, décisions attendues |
+| [Audit et conformité](docs/01-audit-et-conformite.md) | État des lieux, conformité au cahier des charges |
+| [Architecture](docs/02-architecture.md) | Modules, rôles, profil patiente, dossier médical |
+| [Déploiement](docs/03-deploiement.md) | Environnements et prérequis |
+| [Hors ligne](docs/04-hors-ligne-synchronisation.md) | Synchronisation |
+| [Guide Frontend](docs/05-guide-frontend.md) | Endpoints, authentification, erreurs |
+| [Contrat OpenAPI](docs/api/openapi.yaml) | Référence de l'API |
 
 ## Stack
 
-Django 5.2 LTS · Django REST Framework · SimpleJWT · PostgreSQL 16 · Docker Compose · pytest · ruff · GitHub Actions. Frontend cible : React + TypeScript + Bootstrap en PWA (non initialisé).
+Django 5.2 LTS · Django REST Framework · SimpleJWT · drf-spectacular (OpenAPI) · PostgreSQL 16 · Docker Compose · pytest · ruff · GitHub Actions. Frontend cible : React + TypeScript + Tailwind CSS en PWA (développé par l'équipe Frontend).
 
 ## Démarrage rapide (Docker)
 
 ```bash
 cp .env.example .env            # puis remplacer les valeurs "change-me"
+                                # ports occupés ? définir POSTGRES_HOST_PORT / BACKEND_HOST_PORT
 docker compose up --build
 curl http://localhost:8000/api/v1/health/ready/
 ```
 
-Créer un super-administrateur :
+Créer un super-administrateur (ensuite : structures et comptes via l'API) :
 ```bash
 docker compose exec backend python manage.py createsuperuser
 ```
@@ -44,23 +55,21 @@ python manage.py runserver
 cd backend
 pytest              # nécessite PostgreSQL (DATABASE_URL), le trigger d'audit est testé
 ruff check . && ruff format --check .
+python manage.py makemigrations --check --dry-run
+python manage.py spectacular --validate --fail-on-warn --file ../docs/api/openapi.yaml   # à commiter si modifié
 ```
 
 ## Points d'accès (v1)
 
-| Méthode | Route | Accès |
-|---|---|---|
-| GET | `/api/v1/health/` · `/api/v1/health/ready/` | public |
-| POST | `/api/v1/auth/login/` · `refresh/` · `logout/` | public / authentifié |
-| GET | `/api/v1/auth/me/` | authentifié |
-| GET/POST | `/api/v1/patients/` · GET `/api/v1/patients/{id}/` | sage-femme, infirmier (leur structure) |
+Base `/api/v1/` : `auth/`, `users/`, `structures/`, `patients/` (dont `{id}/record/` et `{id}/timeline/`), `care/*`, `alerts/`, `documents/`, `teleexpertise/requests/`, `appointments/`, `notifications/`, `portal/` (patiente), `sync/`, `ai/`, `dashboard/`, `audit/logs/`, `health/`.
+Liste détaillée avec les rôles : [`docs/05-guide-frontend.md`](docs/05-guide-frontend.md).
 
 ## Structure
 
 ```
-backend/   API Django (monolithe modulaire)  → apps/ : core, accounts, structures, patients, audit, care, alerts, teleexpertise, ai_assistance, notifications
+backend/   API Django (monolithe modulaire)  → apps/ : core, accounts, structures, patients, care, alerts, documents, teleexpertise, appointments, notifications, portal, sync, dashboard, audit
 frontend/  React + TypeScript (à initialiser)
-docs/      audit de la stack, architecture, déploiement, décisions (ADR)
+docs/      bilan, audit, architecture, déploiement, hors ligne, guide frontend, OpenAPI, ADR
 ```
 
 ## Sécurité

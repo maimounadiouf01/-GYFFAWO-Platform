@@ -13,6 +13,9 @@ SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 X_FRAME_OPTIONS = "DENY"
+JWT_REFRESH_COOKIE_SECURE = True
+# Nginx est le seul proxy de confiance : seule l'adresse qu'il ajoute est retenue.
+TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=1)  # noqa: F405
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])  # noqa: F405
 
 if not ALLOWED_HOSTS:  # noqa: F405
