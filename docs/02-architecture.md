@@ -2,7 +2,7 @@
 
 ## 1. Vue globale : monolithe modulaire
 
-Un seul déploiement Django, découpé en modules métier (`backend/apps/*`). Pas de microservices au MVP (ADR-0001) : l'équipe est petite, le domaine évolue, et dossier médical, historique et audit doivent s'écrire dans la même base, de façon transactionnelle. Les modules IA et visioconférence sont isolés derrière des interfaces pour pouvoir être extraits plus tard.
+Un seul déploiement Django, découpé en modules métier (`backend/apps/*`). Pas de microservices au MVP : l'équipe est petite, le domaine évolue, et dossier médical, historique et audit doivent s'écrire dans la même base, de façon transactionnelle. Les modules IA et visioconférence sont isolés derrière des interfaces pour pouvoir être extraits plus tard.
 
 ```mermaid
 flowchart TB
@@ -204,15 +204,11 @@ backend/
     portal/          espace patiente
     sync/            synchronisation hors ligne
     dashboard/ audit/
-  tests/             133 tests (pytest + PostgreSQL)
+  tests/             tests automatisés (pytest + PostgreSQL)
 docs/
-  00-bilan-et-suivi.md          pilotage : réalisé, restant, décisions attendues
-  01-audit-et-conformite.md     audit et tableaux de conformité
   02-architecture.md            ce document
-  03-deploiement.md             déploiement
   04-hors-ligne-synchronisation.md
   05-guide-frontend.md          contrat et recommandations pour le frontend
   api/openapi.yaml              contrat OpenAPI (généré, contrôlé en CI)
-  adr/                          décisions d'architecture
 frontend/                       à initialiser par le développeur frontend
 ```

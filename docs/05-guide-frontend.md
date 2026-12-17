@@ -4,13 +4,113 @@ Ce document s'adresse au développeur Frontend. Il décrit ce que le backend **f
 
 > Le backend n'a pas été écrit à la place du frontend : aucune interface n'existe. Les choix techniques de la section 1 sont **recommandés** ; le développeur Frontend reste libre de les discuter avec le developpeur frontend
 
+## Démarrage rapide (backend en local)
+
+Prérequis : Git et Docker Desktop, lancé.
+
+**1. Récupérer le code**
+
+```bash
+git clone https://github.com/maimounadiouf01/-GYFFAWO-Platform.git
+cd -GYFFAWO-Platform
+# déjà cloné : git pull origin main
+```
+
+**2. Créer le fichier `.env`**
+
+```bash
+cp .env.example .env          # Windows : copy .env.example .env
+```
+
+Dans `.env`, remplacer au minimum :
+- `DJANGO_SECRET_KEY` par une longue valeur aléatoire (`python -c "import secrets; print(secrets.token_urlsafe(64))"`) ;
+- `POSTGRES_PASSWORD` par un mot de passe sans caractère spécial d'URL.
+
+Si les ports 5432 ou 8000 sont déjà utilisés sur la machine, changer `POSTGRES_HOST_PORT` ou `BACKEND_HOST_PORT`. `CORS_ALLOWED_ORIGINS` autorise déjà `http://localhost:5173`, le port par défaut de Vite.
+
+**3. Démarrer**
+
+```bash
+docker compose up --build
+```
+
+La base de données et l'API démarrent, et les migrations s'appliquent automatiquement. Vérification : `http://localhost:8000/api/v1/health/ready/` doit répondre OK.
+
+**4. Créer le premier compte (super-administrateur)**, dans un second terminal :
+
+```bash
+docker compose exec backend python manage.py createsuperuser
+# e-mail, prénom, nom, mot de passe
+```
+
+**5. Créer des données de test** depuis la documentation interactive `http://localhost:8000/api/v1/docs/` :
+1. `POST /auth/login/` avec le super-administrateur, puis bouton **Authorize** avec le jeton `access` reçu ;
+2. `POST /structures/` pour créer une structure de santé ;
+3. `POST /users/` pour créer les comptes de test (`email`, `first_name`, `last_name`, `role`, `password`) : `sage_femme`, `infirmier` et `admin` avec `structure_id`, et `gynecologue` ;
+4. connecté en sage-femme : `POST /patients/` crée une patiente, puis `POST /patients/{id}/link-code/` génère son code ;
+5. `POST /auth/register/` crée un compte patiente, puis `POST /portal/link/` le relie à son dossier avec le code.
+
+**6. Brancher le projet Vite**, dans `vite.config.ts` :
+
+```ts
+export default defineConfig({
+  server: { proxy: { "/api": "http://localhost:8000" } },
+});
+```
+
+Le code appelle alors `/api/v1/...` ; le cookie de session fonctionne sans autre réglage.
+
+**7. Générer les types TypeScript de l'API**
+
+```bash
+npx openapi-typescript ../docs/api/openapi.yaml -o src/api/schema.d.ts
+```
+
+**À chaque mise à jour du backend** : `git pull`, puis `docker compose up --build`, puis régénérer les types. Commandes utiles : `docker compose logs -f backend` (journaux), `docker compose down` (arrêt ; les données sont conservées).
+
+## Ce qui est prêt côté backend
+
+| Fonctionnalité | État | Routes principales |
+|---|---|---|
+| Connexion des 6 profils (une seule route pour tous), session, déconnexion, changement de mot de passe | ✅ Prêt | `auth/*` |
+| Inscription d'une patiente et liaison à son dossier par code | ✅ Prêt | `auth/register/`, `patients/{id}/link-code/`, `portal/link/` |
+| Espace patiente : fiche, carnet, historique, consignes, prescriptions partagées, documents, déclarations | ✅ Prêt | `portal/*` |
+| Gestion des patientes : création, recherche, fiche, consentements | ✅ Prêt | `patients/*` |
+| Dossier médical complet, avec historique et annulation sans suppression | ✅ Prêt | `care/*`, `alerts/`, `documents/` |
+| Carnet de synthèse et chronologie d'une patiente | ✅ Prêt | `patients/{id}/record/`, `patients/{id}/timeline/` |
+| Références vers une autre structure | ✅ Prêt | `care/referrals/` |
+| Téléexpertise : demande, envoi, prise en charge, messages, avis, clôture | ✅ Prêt | `teleexpertise/requests/*` |
+| Rendez-vous | ✅ Prêt | `appointments/*` |
+| Notifications dans l'application | ✅ Prêt | `notifications/*` |
+| Administration : comptes, structures, journal d'audit, bris de glace | ✅ Prêt | `users/*`, `structures/*`, `audit/logs/`, `patients/emergency-access/*` |
+| Statistiques (soignant, admin, super-admin) | ✅ Prêt | `dashboard/stats/` |
+| Synchronisation hors ligne (côté serveur) | ✅ Prêt | `sync/*` ; le stockage local reste à faire côté frontend |
+| Vidéo (téléassistance en direct) | ❌ Pas encore | — |
+| SMS / WhatsApp | ❌ Pas encore | Notifications internes uniquement |
+| IA | ❌ Phase ultérieure | — |
+| Double authentification | ❌ Pas encore | — |
+
+### Page d'accueil de chaque profil
+
+Le champ `role` renvoyé par `auth/login/` et `auth/me/` indique l'espace à ouvrir.
+
+| Profil (`role`) | Contenu conseillé de l'accueil | Routes |
+|---|---|---|
+| `patiente` | Si `patient_id` est `null` : écran « entrer mon code ». Sinon : grossesse en cours, dernières consultations et prescriptions partagées, consignes, prochains rendez-vous, notifications | `portal/record/`, `appointments/?upcoming=true`, `notifications/unread-count/` |
+| `sage_femme`, `infirmier` | Statistiques de la structure, alertes ouvertes, déclarations de patientes à traiter, rendez-vous à venir, téléexpertises en cours | `dashboard/stats/`, `alerts/?state=open`, `care/self-reports/?reviewed=false`, `appointments/?upcoming=true`, `teleexpertise/requests/` |
+| `gynecologue` | Demandes en attente, demandes en cours, notifications (pas de statistiques) | `teleexpertise/requests/?scope=pool`, `?scope=mine` |
+| `admin` | Statistiques de la structure, comptes de la structure, journal d'audit (aucune donnée médicale) | `dashboard/stats/`, `users/`, `audit/logs/` |
+| `super_admin` | Statistiques globales ou par structure, structures, comptes, journal, accès d'urgence | `dashboard/stats/?structure=`, `structures/`, `users/`, `audit/logs/`, `patients/emergency-access/` |
+
+`dashboard/stats/` (période `?from=&to=`, 30 jours par défaut) renvoie uniquement des chiffres : consultations validées par type, alertes par gravité et ouvertes, téléexpertises par statut et urgence avec délai moyen de réponse, références, activité par soignant (et par structure pour le super-administrateur). `record_completeness` vaut `null` tant que les critères ne sont pas définis.
+
 ## 1. Stack recommandée
 
 | Besoin | Choix recommandé | Raison |
 |---|---|---|
 | Langage / outillage | TypeScript, Vite | Typage du contrat d'API, build rapide |
 | Interface | React 18+, React Router | Écosystème, PWA |
-| CSS | **Tailwind CSS** (décision du chef de projet, ADR-0013) | Un seul framework CSS ; soigner le contraste et le focus clavier, Tailwind ne fournissant pas de composants accessibles tout faits |
+| CSS | **Tailwind CSS** (décision du chef de projet) | Un seul framework CSS ; soigner le contraste et le focus clavier, Tailwind ne fournissant pas de composants accessibles tout faits |
 | Données serveur | TanStack Query | Cache, réessais, invalidation |
 | Données locales | Dexie (IndexedDB) | Hors ligne (voir [04](04-hors-ligne-synchronisation.md)) |
 | PWA | vite-plugin-pwa (Workbox) | Service worker, installation |

@@ -1,4 +1,4 @@
-# BASE de production — à compléter avant tout déploiement réel (voir docs/03-deploiement.md).
+# BASE de production — à compléter avant tout déploiement réel.
 # Usage : docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 #
 # Différences avec le développement :

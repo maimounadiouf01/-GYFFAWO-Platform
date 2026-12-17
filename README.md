@@ -7,14 +7,11 @@ Plateforme d'assistance gynécologique combinant **intelligence artificielle** e
 ## État du projet
 
 **Backend : fonctionnel et testé (135 tests).** Il couvre l'authentification (refresh en cookie HttpOnly), 6 rôles avec des politiques d'accès par dossier, l'espace patiente, le dossier médical complet (versionné, sans suppression, historisé), la téléexpertise, les rendez-vous, les documents, les alertes, les notifications, le journal d'audit immuable, le bris de glace, les statistiques agrégées et la synchronisation hors ligne côté serveur.
-**Frontend : développé par l'équipe Frontend.** **Pas prêt pour un pilote** : voir [`docs/00-bilan-et-suivi.md`](docs/00-bilan-et-suivi.md).
+**Frontend : développé par l'équipe Frontend.** **Pas encore prêt pour un pilote.**
 
 | Document | |
 |---|---|
-| [Bilan et suivi](docs/00-bilan-et-suivi.md) | Réalisé, restant, décisions attendues |
-| [Audit et conformité](docs/01-audit-et-conformite.md) | État des lieux, conformité au cahier des charges |
 | [Architecture](docs/02-architecture.md) | Modules, rôles, profil patiente, dossier médical |
-| [Déploiement](docs/03-deploiement.md) | Environnements et prérequis |
 | [Hors ligne](docs/04-hors-ligne-synchronisation.md) | Synchronisation |
 | [Guide Frontend](docs/05-guide-frontend.md) | Endpoints, authentification, erreurs |
 | [Contrat OpenAPI](docs/api/openapi.yaml) | Référence de l'API |
@@ -69,7 +66,7 @@ Liste détaillée avec les rôles : [`docs/05-guide-frontend.md`](docs/05-guide-
 ```
 backend/   API Django (monolithe modulaire)  → apps/ : core, accounts, structures, patients, care, alerts, documents, teleexpertise, appointments, notifications, portal, sync, dashboard, audit
 frontend/  React + TypeScript (à initialiser)
-docs/      bilan, audit, architecture, déploiement, hors ligne, guide frontend, OpenAPI, ADR
+docs/      architecture, hors ligne, guide frontend, contrat OpenAPI
 ```
 
 ## Sécurité
