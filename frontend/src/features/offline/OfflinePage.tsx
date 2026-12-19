@@ -28,12 +28,12 @@ export function OfflinePage() {
       />
       <Card>
         <CardHeader title="Ce qui fonctionne hors ligne" icon="shield" />
-        <ul className="list-disc space-y-1 pl-5 text-[14px]">
+        <ul className="list-disc space-y-1 pl-5 text-base">
           <li>Création de patientes et de saisies cliniques (consultation, constantes, examens, prescriptions, consignes, profil, antécédents, grossesse, alertes, orientations).</li>
           <li>Consultation des listes et dossiers déjà ouverts sur l'appareil pendant que le coffre était déverrouillé (copie chiffrée).</li>
           <li>Non disponible hors ligne : modifications de fiches existantes, validation, documents, téléexpertise, rendez-vous, administration.</li>
         </ul>
-        <p className="mt-3 text-[13px] text-ink-muted">
+        <p className="mt-3 text-sm text-ink-muted">
           Chiffrement AES-GCM avec une clé dérivée de votre code PIN (PBKDF2, 310 000 itérations) ; la clé n'est jamais enregistrée. Verrouillage automatique après 5 min
           d'inactivité ; effacement après 5 codes erronés ; effacement à la déconnexion si rien n'attend l'envoi.
         </p>
@@ -62,10 +62,10 @@ export function OfflinePage() {
                     <p className="font-semibold">
                       {entry.label} <Badge tone={STATE_LABEL[entry.state].tone}>{STATE_LABEL[entry.state].label}</Badge>
                     </p>
-                    <p className="text-[12.5px] text-ink-muted">
+                    <p className="text-sm text-ink-muted">
                       Saisie le {formatDateTime(entry.createdAt)} · {entry.attempts} tentative(s)
                     </p>
-                    {entry.message && <p className="text-[13px] text-danger-600">{entry.message}</p>}
+                    {entry.message && <p className="text-sm text-danger-600">{entry.message}</p>}
                   </div>
                   <div className="flex gap-1">
                     {entry.state !== "pending" && (

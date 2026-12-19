@@ -1,5 +1,7 @@
 /**
  * Tableaux de bord des professionnels et des administrateurs.
+ * Principe : quatre indicateurs essentiels au plus, puis ce qui demande une action, puis le
+ * détail. Les statistiques complètes sont sur la page « Statistiques ».
  * Toutes les valeurs proviennent de l'API, avec les droits de l'utilisateur connecté :
  * aucune donnée n'est calculée à partir d'un jeu fictif. Quand un indicateur n'est calculé
  * que sur la page la plus récente renvoyée par l'API, son libellé le précise.
@@ -12,8 +14,8 @@ import { isPoolItem, type AlertSeverity, type MedicalAlert, type Role, type Tele
 import { useUser } from "../../auth/AuthContext";
 import { ColumnChart, HorizontalBars } from "../../components/charts";
 import { Icon, type IconName } from "../../components/Icon";
-import { Badge, ButtonLink, Card, CardHeader, EmptyState, ErrorState, Notice, PageHeader, Skeleton, StatCard } from "../../components/ui";
-import { dayKey, formatDate, formatDateTime, formatRelative, formatTime, fullName } from "../../lib/format";
+import { Badge, ButtonLink, Card, CardHeader, EmptyState, ErrorState, PageHeader, Skeleton, StatCard, StatGrid } from "../../components/ui";
+import { dayKey, formatDate, formatDateTime, formatRelative, formatTime, fullName, todayISO } from "../../lib/format";
 import {
   ALERT_SEVERITY,
   APPOINTMENT_STATUS,
@@ -21,15 +23,14 @@ import {
   CONSULTATION_KIND_LABELS,
   CONSULTATION_STATUS,
   ROLE_LABELS,
-  SELF_REPORT_LABELS,
   TELE_MODE_LABELS,
   TELE_PRIORITY,
   TELE_STATUS,
   describeAuditAction,
   labelOf,
+  type Tone,
 } from "../../lib/labels";
 import { usePatients, useStructures } from "../shared/lookups";
-import { StatsPanel } from "./StatsPanel";
 
 // --- Éléments communs ----------------------------------------------------------
 
@@ -41,19 +42,10 @@ function todayLabel() {
   return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 }
 
-function QuickAction({ to, icon, title, text }: { to: string; icon: IconName; title: string; text: string }) {
-  return (
-    <Link to={to} className="ui-card group flex items-center gap-4 p-4 transition hover:border-brand-300">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-brand-50 text-brand-700 transition group-hover:bg-brand-600 group-hover:text-white">
-        <Icon name={icon} size={20} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{title}</span>
-        <span className="block text-[13px] text-ink-muted">{text}</span>
-      </span>
-      <Icon name="chevronRight" size={18} className="text-ink-muted" />
-    </Link>
-  );
+function daysAgoISO(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return date.toISOString().slice(0, 10);
 }
 
 /** Carte de liste : gère chargement, erreur et état vide de façon homogène. */
@@ -70,7 +62,7 @@ function ListCard<T>({
   className,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   icon: IconName;
   link?: { to: string; label: string };
   query: { error?: unknown; data?: unknown; reload: () => void };
@@ -101,7 +93,53 @@ function ListCard<T>({
       ) : items.length === 0 ? (
         <EmptyState compact icon={emptyIcon} title={empty} />
       ) : (
-        <ul className="divide-y divide-line">{items.map(render)}</ul>
+        <ul className="-my-1 space-y-0.5">{items.map(render)}</ul>
+      )}
+    </Card>
+  );
+}
+
+/** Une tâche du panneau « À traiter » : un libellé, un volume réel et la page où agir. */
+interface Task {
+  key: string;
+  icon: IconName;
+  label: string;
+  count: number | undefined;
+  to: string;
+  tone: Tone;
+}
+
+/** Panneau « À traiter » : ce qui attend une action, avec un accès direct à la page concernée. */
+function TaskPanel({ tasks, loading, error, onRetry }: { tasks: Task[]; loading: boolean; error?: unknown; onRetry?: () => void }) {
+  const pending = tasks.filter((task) => (task.count ?? 0) > 0);
+  return (
+    <Card>
+      <CardHeader title="À traiter" subtitle="Ce qui attend une action de votre part" icon="inbox" />
+      {error ? (
+        <ErrorState error={error} onRetry={onRetry} />
+      ) : loading ? (
+        <Skeleton lines={4} />
+      ) : pending.length === 0 ? (
+        <EmptyState compact icon="check" title="Rien en attente" description="Toutes les demandes ont été traitées." />
+      ) : (
+        <ul className="-my-1 space-y-0.5">
+          {pending.map((task) => (
+            <li key={task.key}>
+              <Link to={task.to} className="ui-row-link">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ui-tone-${task.tone}`}>
+                    <Icon name={task.icon} size={16} />
+                  </span>
+                  <span className="truncate font-medium">{task.label}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-md font-semibold tabular">{task.count}</span>
+                  <Icon name="chevronRight" size={16} className="text-ink-muted" />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );
@@ -114,17 +152,17 @@ function TeleRow({ item, showActivity = false }: { item: TeleListItem; showActiv
   const when = showActivity && !isPoolItem(item) ? item.updated_at : item.submitted_at;
   return (
     <li key={item.id}>
-      <Link to={`/teleexpertise/${item.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-brand-700">
+      <Link to={`/teleexpertise/${item.id}`} className="ui-row-link">
         <span className="min-w-0">
-          <span className="block truncate font-medium">{item.reason}</span>
-          <span className="text-[12.5px] text-ink-muted">
+          <span className="ui-row-title">{item.reason}</span>
+          <span className="ui-row-meta">
             {TELE_MODE_LABELS[item.mode]}
             {isPoolItem(item) ? ` · ${item.requester_structure_name}` : ""} · {formatRelative(when) || "non soumise"}
           </span>
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          <Badge tone={TELE_STATUS[item.status].tone}>{TELE_STATUS[item.status].label}</Badge>
+        <span className="flex shrink-0 flex-wrap justify-end gap-1">
           {item.priority !== "routine" && <Badge tone={TELE_PRIORITY[item.priority].tone}>{TELE_PRIORITY[item.priority].label}</Badge>}
+          <Badge tone={TELE_STATUS[item.status].tone}>{TELE_STATUS[item.status].label}</Badge>
         </span>
       </Link>
     </li>
@@ -140,7 +178,7 @@ export function ClinicianHome() {
   const patients = useQuery(() => api.patients.list({ page_size: 1 }), [], { tags: ["patients"] });
   const consultations = useQuery(() => api.care.consultations.list({ page_size: 50 }), [], { tags: ["consultations"] });
   const appointments = useQuery(() => api.appointments.list({ upcoming: "true", page_size: 50 }), [], { tags: ["appointments"] });
-  const requests = useQuery(() => api.appointments.list({ status: "requested", page_size: 6 }), [], { tags: ["appointments"] });
+  const requests = useQuery(() => api.appointments.list({ status: "requested", page_size: 1 }), [], { tags: ["appointments"] });
   const alerts = useQuery(() => api.alerts.list({ state: "open", page_size: 50 }), [], { tags: ["alerts"] });
   const reports = useQuery(() => api.care.selfReports.list({ reviewed: "false" }), [], { tags: ["self-reports"] });
   const tele = useQuery(() => api.tele.list({}), [], { tags: ["tele"] });
@@ -170,7 +208,7 @@ export function ClinicianHome() {
       if (SEVERITY_RANK[alert.severity] < SEVERITY_RANK[entry.worst.severity]) entry.worst = alert;
     }
   }
-  const attention = [...byPatient.values()].sort((a, b) => SEVERITY_RANK[a.worst.severity] - SEVERITY_RANK[b.worst.severity]).slice(0, 6);
+  const attention = [...byPatient.values()].sort((a, b) => SEVERITY_RANK[a.worst.severity] - SEVERITY_RANK[b.worst.severity]).slice(0, 5);
   const criticalCount = (alerts.data?.results ?? []).filter((item) => item.severity === "critical").length;
 
   const names = usePatients([
@@ -180,19 +218,39 @@ export function ClinicianHome() {
   ]);
   const patientName = (id: string | null | undefined, fallback = "Patiente") => (id && fullName(names[id] ?? undefined)) || fallback;
 
+  const tasks: Task[] = [
+    { key: "requests", icon: "calendar", label: "Demandes de rendez-vous", count: requests.data?.count, to: "/rendez-vous", tone: "info" },
+    { key: "reports", icon: "message", label: "Déclarations de patientes à lire", count: reports.data?.count, to: "/declarations", tone: "accent" },
+    { key: "answered", icon: "check", label: "Avis reçus à clôturer", count: tele.data ? opinionsToClose : undefined, to: "/teleexpertise", tone: "success" },
+    { key: "info", icon: "clock", label: "Compléments demandés par un spécialiste", count: tele.data ? infoRequested : undefined, to: "/teleexpertise", tone: "warning" },
+  ];
+  const pendingTotal = requests.data && reports.data && tele.data ? requests.data.count + reports.data.count + opinionsToClose + infoRequested : "—";
+  const taskError = requests.error ?? reports.error ?? tele.error;
+  const taskPanel = (
+    <TaskPanel
+      tasks={tasks}
+      loading={!requests.data || !reports.data || !tele.data}
+      error={taskError}
+      onRetry={() => {
+        requests.reload();
+        reports.reload();
+        tele.reload();
+      }}
+    />
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow={`${user.structure_name ?? "Espace soignant"} · ${todayLabel()}`}
         title={`${greeting()} ${user.first_name}`}
-        description="Votre journée de suivi : agenda, dossiers à surveiller et échanges avec les spécialistes."
         actions={
           <>
             <ButtonLink to="/patientes?nouvelle=1" icon="plus" variant="primary">
               Nouvelle patiente
             </ButtonLink>
             <ButtonLink to="/rendez-vous" icon="calendar">
-              Planifier un rendez-vous
+              Rendez-vous
             </ButtonLink>
             <ButtonLink to="/teleexpertise/nouvelle" icon="stethoscope">
               Demander un avis
@@ -201,67 +259,47 @@ export function ClinicianHome() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-        <StatCard label="Patientes suivies" value={countOf(patients)} hint="Dossiers de la structure" icon="users" to="/patientes" />
+      <StatGrid>
+        <StatCard label="Patientèle suivie" value={countOf(patients)} hint="Dossiers de la structure" icon="users" to="/patientes" />
         <StatCard
           label="Consultations du jour"
           value={consultations.data ? todayConsultations.length : "—"}
-          hint={consultations.data ? `${drafts.length} brouillon(s) à valider` : undefined}
+          hint={consultations.data ? (drafts.length ? `${drafts.length} brouillon(s) à valider` : "Aucun brouillon en attente") : undefined}
           icon="clipboard"
           tone={drafts.length ? "warning" : "brand"}
         />
         <StatCard
-          label="Rendez-vous aujourd'hui"
-          value={appointments.data ? todayAppointments.length : "—"}
-          hint={appointments.data ? `${upcoming.length} à venir au total` : undefined}
-          icon="calendar"
-          tone="info"
-          to="/rendez-vous"
-        />
-        <StatCard
-          label="Demandes de rendez-vous"
-          value={countOf(requests)}
-          hint="En attente de réponse"
-          icon="inbox"
-          tone={requests.data?.count ? "warning" : "success"}
-          to="/rendez-vous"
-        />
-        <StatCard
-          label="Alertes à traiter"
+          label="Alertes ouvertes"
           value={countOf(alerts)}
           hint={alerts.data ? `${criticalCount} critique(s)` : undefined}
           icon="alert"
-          tone={alerts.data?.count ? "danger" : "success"}
+          tone={criticalCount ? "danger" : alerts.data?.count ? "warning" : "success"}
           to="/alertes"
         />
-        <StatCard
-          label="Téléexpertises en cours"
-          value={tele.data ? activeTele.length : "—"}
-          hint={tele.data ? `${opinionsToClose} avis reçu(s) · ${infoRequested} complément(s) demandé(s)` : undefined}
-          icon="stethoscope"
-          tone="accent"
-          to="/teleexpertise"
-        />
-      </div>
+        <StatCard label="Demandes en attente" value={pendingTotal} hint="Rendez-vous, déclarations, avis" icon="inbox" tone="info" />
+      </StatGrid>
+
+      {/* Sur mobile et tablette, ce qui demande une action passe avant le détail. */}
+      <div className="xl:hidden">{taskPanel}</div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+        <div className="min-w-0 space-y-6 xl:col-span-2">
           <ListCard
             title="Dossiers nécessitant une attention"
-            subtitle="Patientes ayant au moins une alerte ouverte, la plus grave en premier"
+            subtitle="Patientes ayant une alerte ouverte, la plus grave en premier"
             icon="shieldAlert"
-            link={{ to: "/alertes", label: "Toutes les alertes" }}
+            link={{ to: "/alertes", label: "Alertes" }}
             query={alerts}
             items={attention}
             empty="Aucun dossier en alerte"
             render={(entry) => (
               <li key={entry.patient}>
-                <Link to={`/patientes/${entry.patient}?onglet=alertes`} className="flex items-center justify-between gap-3 py-3 hover:text-brand-700">
+                <Link to={`/patientes/${entry.patient}?onglet=alertes`} className="ui-row-link">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{patientName(entry.patient)}</span>
-                    <span className="block truncate text-[12.5px] text-ink-muted">
+                    <span className="ui-row-title">{patientName(entry.patient)}</span>
+                    <span className="ui-row-meta">
                       {entry.worst.title} · {formatRelative(entry.worst.created_at)}
-                      {entry.count > 1 ? ` · ${entry.count} alertes ouvertes` : ""}
+                      {entry.count > 1 ? ` · ${entry.count} alertes` : ""}
                     </span>
                   </span>
                   <Badge tone={ALERT_SEVERITY[entry.worst.severity].tone} dot>
@@ -273,10 +311,10 @@ export function ClinicianHome() {
           />
 
           <ListCard
-            title="Agenda"
-            subtitle="Rendez-vous confirmés et demandés, par ordre chronologique"
+            title="Rendez-vous à venir"
+            subtitle={appointments.data ? `${todayAppointments.length} aujourd'hui · ${upcoming.length} à venir` : "Confirmés et demandés, par ordre chronologique"}
             icon="calendar"
-            link={{ to: "/rendez-vous", label: "Agenda complet" }}
+            link={{ to: "/rendez-vous", label: "Agenda" }}
             query={appointments}
             items={nextAppointments}
             empty="Aucun rendez-vous à venir"
@@ -285,20 +323,20 @@ export function ClinicianHome() {
               const start = item.scheduled_start ?? item.requested_start;
               const isToday = dayKey(start) === today;
               return (
-                <li key={item.id} className="flex items-center gap-4 py-3">
-                  <span className={`flex w-[72px] shrink-0 flex-col items-center rounded-[10px] px-2 py-1.5 ${isToday ? "bg-brand-50 text-brand-800" : "bg-canvas text-ink-soft"}`}>
-                    <span className="text-[11px] font-semibold uppercase">{isToday ? "Aujourd'hui" : formatDate(start)}</span>
-                    <span className="text-[15px] font-semibold tabular">{formatTime(start)}</span>
+                <li key={item.id} className="flex items-center gap-3 py-2 sm:gap-4">
+                  <span className={`flex w-[68px] shrink-0 flex-col items-center rounded-[8px] px-1.5 py-1.5 ${isToday ? "bg-brand-50 text-brand-800" : "bg-canvas text-ink-soft"}`}>
+                    <span className="text-2xs font-semibold uppercase">{isToday ? "Auj." : formatDate(start).replace(/ \d{4}$/, "")}</span>
+                    <span className="text-base font-semibold tabular">{formatTime(start)}</span>
                   </span>
                   <span className="min-w-0 flex-1">
                     {item.patient ? (
-                      <Link to={`/patientes/${item.patient}`} className="block truncate font-medium hover:text-brand-700">
+                      <Link to={`/patientes/${item.patient}`} className="ui-row-title hover:text-brand-700">
                         {patientName(item.patient)}
                       </Link>
                     ) : (
-                      <span className="block truncate font-medium">Patiente (compte non relié à un dossier)</span>
+                      <span className="ui-row-title">Patiente (compte non relié)</span>
                     )}
-                    <span className="block truncate text-[12.5px] text-ink-muted">{item.reason || "Motif non précisé"}</span>
+                    <span className="ui-row-meta">{item.reason || "Motif non précisé"}</span>
                   </span>
                   <Badge tone={APPOINTMENT_STATUS[item.status].tone}>{APPOINTMENT_STATUS[item.status].label}</Badge>
                 </li>
@@ -316,10 +354,10 @@ export function ClinicianHome() {
             emptyIcon="clipboard"
             render={(item) => (
               <li key={item.id}>
-                <Link to={`/patientes/${item.patient}?onglet=consultations`} className="flex items-center justify-between gap-3 py-3 hover:text-brand-700">
+                <Link to={`/patientes/${item.patient}?onglet=consultations`} className="ui-row-link">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{patientName(item.patient)}</span>
-                    <span className="block truncate text-[12.5px] text-ink-muted">
+                    <span className="ui-row-title">{patientName(item.patient)}</span>
+                    <span className="ui-row-meta">
                       {CONSULTATION_KIND_LABELS[item.kind]} · {formatDateTime(item.occurred_at)}
                       {item.reason ? ` · ${item.reason}` : ""}
                     </span>
@@ -331,25 +369,8 @@ export function ClinicianHome() {
           />
         </div>
 
-        <div className="space-y-6">
-          <ListCard
-            title="Demandes de rendez-vous"
-            subtitle="Envoyées par les patientes depuis leur espace"
-            icon="inbox"
-            link={{ to: "/rendez-vous", label: "Répondre" }}
-            query={requests}
-            items={requests.data?.results ?? []}
-            empty="Aucune demande en attente"
-            render={(item) => (
-              <li key={item.id} className="py-3">
-                <p className="font-medium">{formatDateTime(item.requested_start)}</p>
-                <p className="truncate text-[12.5px] text-ink-muted">
-                  {item.reason || "Motif non précisé"} · reçue {formatRelative(item.created_at)}
-                </p>
-              </li>
-            )}
-          />
-
+        <div className="min-w-0 space-y-6">
+          <div className="hidden xl:block">{taskPanel}</div>
           <ListCard
             title="Échanges avec les spécialistes"
             subtitle="Demandes d'avis actives, dernière activité en premier"
@@ -361,31 +382,8 @@ export function ClinicianHome() {
             emptyIcon="stethoscope"
             render={(item) => <TeleRow key={item.id} item={item} showActivity />}
           />
-
-          <ListCard
-            title="Déclarations des patientes"
-            subtitle="Symptômes, mesures et questions à lire"
-            icon="message"
-            link={{ to: "/declarations", label: "Traiter" }}
-            query={reports}
-            items={(reports.data?.results ?? []).slice(0, 4)}
-            empty="Aucune déclaration en attente"
-            render={(report) => (
-              <li key={report.id} className="py-3">
-                <p className="text-[12.5px] font-semibold text-ink-muted">
-                  {SELF_REPORT_LABELS[report.category]} · {formatRelative(report.created_at)}
-                </p>
-                <p className="line-clamp-2 text-[14px]">{report.content}</p>
-              </li>
-            )}
-          />
         </div>
       </div>
-
-      <section>
-        <h2 className="mb-3 text-[17px] font-semibold">Activité de la structure</h2>
-        <StatsPanel />
-      </section>
     </div>
   );
 }
@@ -410,21 +408,20 @@ export function SpecialistHome() {
     .filter((item) => !isPoolItem(item))
     .sort((a, b) => ((isPoolItem(b) ? null : b.answered_at) ?? "").localeCompare((isPoolItem(a) ? null : a.answered_at) ?? ""))
     .slice(0, 5);
-  const treatedCount = answered.data && closed.data ? answered.data.count + closed.data.count : "—";
+  const treatedCount = answered.data && closed.data ? answered.data.count + closed.data.count : null;
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow={`Espace spécialiste · ${todayLabel()}`}
         title={`${greeting()} Dr ${user.last_name}`}
-        description="Demandes d'avis à prendre en charge, avis à rédiger et échanges en cours avec les équipes de terrain."
         actions={
           <ButtonLink to="/teleexpertise" variant="primary" iconRight="arrowRight">
             Ouvrir les demandes
           </ButtonLink>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <StatGrid>
         <StatCard
           label="En attente de prise en charge"
           value={pool.data && addressed.data ? pool.data.count + addressed.data.count : "—"}
@@ -433,71 +430,78 @@ export function SpecialistHome() {
           tone="info"
           to="/teleexpertise"
         />
-        <StatCard label="Dont urgentes" value={pool.data && addressed.data ? urgent : "—"} hint="Urgentes et très urgentes" icon="alert" tone={urgent ? "danger" : "success"} to="/teleexpertise" />
+        <StatCard label="Demandes prioritaires" value={pool.data && addressed.data ? urgent : "—"} hint="Urgentes et très urgentes" icon="alert" tone={urgent ? "danger" : "success"} to="/teleexpertise" />
         <StatCard label="Avis à rédiger" value={countOf(toAnswer)} hint="Demandes prises en charge" icon="edit" tone="accent" to="/teleexpertise?vue=mine" />
         <StatCard label="Compléments attendus" value={countOf(waitingInfo)} hint="En attente du demandeur" icon="clock" tone="warning" to="/teleexpertise?vue=mine" />
-        <StatCard label="Demandes traitées" value={treatedCount} hint="Avis rendus et demandes clôturées" icon="check" tone="success" to="/teleexpertise?vue=mine" />
+      </StatGrid>
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="min-w-0 space-y-6 xl:col-span-2">
+          <ListCard
+            title="À prendre en charge"
+            subtitle="Demandes qui vous sont adressées et file commune, par urgence puis ancienneté"
+            icon="inbox"
+            link={{ to: "/teleexpertise", label: "File complète" }}
+            query={addressed.error ? addressed : pool}
+            items={poolItems.slice(0, 6)}
+            empty="Aucune demande en attente"
+            render={(item) => <TeleRow key={item.id} item={item} />}
+          />
+          <ListCard
+            title="Avis à rédiger"
+            subtitle="Dossier accessible en lecture pendant la prise en charge"
+            icon="edit"
+            query={toAnswer}
+            items={(toAnswer.data?.results ?? []).slice(0, 6)}
+            empty="Aucun avis en attente de rédaction"
+            emptyIcon="stethoscope"
+            render={(item) => <TeleRow key={item.id} item={item} showActivity />}
+          />
+        </div>
+        <div className="min-w-0 space-y-6">
+          <ListCard
+            title="En attente de compléments"
+            subtitle="Informations demandées au soignant"
+            icon="clock"
+            query={waitingInfo}
+            items={(waitingInfo.data?.results ?? []).slice(0, 5)}
+            empty="Aucun complément attendu"
+            render={(item) => <TeleRow key={item.id} item={item} showActivity />}
+          />
+          <ListCard
+            title="Activité récente"
+            subtitle={treatedCount !== null ? `${treatedCount} demande(s) traitée(s) au total` : "Avis rendus et demandes clôturées"}
+            icon="check"
+            link={{ to: "/teleexpertise?vue=mine", label: "Historique" }}
+            query={answered.error ? answered : closed}
+            items={treated}
+            empty="Aucun avis rendu pour l'instant"
+            emptyIcon="stethoscope"
+            render={(item) => <TeleRow key={item.id} item={item} showActivity />}
+          />
+          <p className="flex gap-2 px-1 text-xs text-ink-muted">
+            <Icon name="info" size={14} className="mt-0.5 shrink-0" />
+            Une prise en charge ouvre la lecture du dossier jusqu'à 30 jours après la clôture. Chaque consultation du dossier est tracée.
+          </p>
+        </div>
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
-        <ListCard
-          title="À prendre en charge"
-          subtitle="Demandes qui vous sont adressées et file commune, par urgence puis ancienneté"
-          icon="inbox"
-          link={{ to: "/teleexpertise", label: "File complète" }}
-          query={addressed.error ? addressed : pool}
-          items={poolItems.slice(0, 6)}
-          empty="Aucune demande en attente"
-          render={(item) => <TeleRow key={item.id} item={item} />}
-        />
-        <ListCard
-          title="Avis à rédiger"
-          subtitle="Dossier accessible en lecture pendant la prise en charge"
-          icon="edit"
-          query={toAnswer}
-          items={(toAnswer.data?.results ?? []).slice(0, 6)}
-          empty="Aucun avis en attente de rédaction"
-          emptyIcon="stethoscope"
-          render={(item) => <TeleRow key={item.id} item={item} showActivity />}
-        />
-        <ListCard
-          title="En attente de compléments"
-          subtitle="Vous avez demandé des informations au soignant demandeur"
-          icon="clock"
-          query={waitingInfo}
-          items={(waitingInfo.data?.results ?? []).slice(0, 6)}
-          empty="Aucune demande de compléments en cours"
-          render={(item) => <TeleRow key={item.id} item={item} showActivity />}
-        />
-        <ListCard
-          title="Récemment traitées"
-          subtitle="Avis rendus, en attente de clôture ou clôturés"
-          icon="check"
-          query={answered.error ? answered : closed}
-          items={treated}
-          empty="Aucun avis rendu pour l'instant"
-          emptyIcon="stethoscope"
-          render={(item) => <TeleRow key={item.id} item={item} showActivity />}
-        />
-      </div>
-      <Notice tone="info" title="Accès aux dossiers">
-        Une prise en charge ouvre la lecture du dossier de la patiente, jusqu'à 30 jours après la clôture de la demande. Chaque consultation du dossier est
-        tracée.
-      </Notice>
     </div>
   );
 }
 
 // --- Administration ---------------------------------------------------------------
 
-const PRO_ROLES: { role: Role; tone: "brand" | "accent" | "info" | "warning" | "neutral" }[] = [
-  { role: "sage_femme", tone: "brand" },
-  { role: "infirmier", tone: "info" },
-  { role: "gynecologue", tone: "accent" },
-];
+const PRO_ROLES: Role[] = ["sage_femme", "infirmier", "gynecologue"];
+const ROLE_TONES: Partial<Record<Role, Tone>> = {
+  patiente: "accent",
+  sage_femme: "brand",
+  infirmier: "info",
+  gynecologue: "warning",
+  admin: "neutral",
+};
 
 /** Comptes actifs par rôle : une requête légère par rôle (seul le total est lu). */
 function useActiveAccounts(roles: Role[]) {
-  const query = useQuery(
+  return useQuery(
     () =>
       Promise.all(roles.map((role) => api.users.list({ role, is_active: "true", page_size: 1 }).then((page) => [role, page.count] as const))).then(
         (entries) => Object.fromEntries(entries) as Partial<Record<Role, number>>,
@@ -505,26 +509,28 @@ function useActiveAccounts(roles: Role[]) {
     [roles.join(",")],
     { tags: ["users"] },
   );
-  return query;
 }
 
-function RecentActivity({ title = "Activité récente" }: { title?: string }) {
+function RecentActivity({ limit = 8 }: { limit?: number }) {
   const logs = useQuery(() => api.audit.list({ page: 1 }), [], { tags: ["audit"] });
+  // Chaque lecture du journal est elle-même journalisée (y compris par ce tableau de bord) :
+  // ces entrées sont écartées ici pour laisser voir l'activité ; le journal complet les conserve.
+  const activity = (logs.data?.results ?? []).filter((log) => !log.action.startsWith("audit."));
   return (
     <ListCard
-      title={title}
-      subtitle="Dernières actions tracées dans le journal d'audit"
+      title="Activité récente"
+      subtitle="Dernières actions tracées, hors consultations du journal"
       icon="history"
-      link={{ to: "/audit", label: "Journal complet" }}
+      link={{ to: "/audit", label: "Journal" }}
       query={logs}
-      items={(logs.data?.results ?? []).slice(0, 8)}
+      items={activity.slice(0, limit)}
       empty="Aucune activité enregistrée"
       emptyIcon="list"
       render={(log) => (
-        <li key={log.id} className="flex items-start justify-between gap-3 py-2.5">
+        <li key={log.id} className="flex items-start justify-between gap-3 py-2">
           <span className="min-w-0">
-            <span className="block truncate text-[14px] font-medium">{describeAuditAction(log.action)}</span>
-            <span className="block truncate text-[12.5px] text-ink-muted">
+            <span className="ui-row-title">{describeAuditAction(log.action)}</span>
+            <span className="ui-row-meta">
               {log.actor_email ?? "Anonyme"}
               {log.actor_role ? ` · ${labelOf(ROLE_LABELS, log.actor_role)}` : ""} · {formatRelative(log.occurred_at)}
             </span>
@@ -536,43 +542,101 @@ function RecentActivity({ title = "Activité récente" }: { title?: string }) {
   );
 }
 
+function AccountsBreakdown({ roles, title }: { roles: Role[]; title: string }) {
+  const accounts = useActiveAccounts(roles);
+  const data = accounts.data;
+  return (
+    <Card>
+      <CardHeader title={title} subtitle="Comptes actifs par rôle" icon="users" />
+      {accounts.error ? (
+        <ErrorState error={accounts.error} onRetry={accounts.reload} />
+      ) : !data ? (
+        <Skeleton lines={4} />
+      ) : (
+        <HorizontalBars data={roles.map((role) => ({ key: role, label: labelOf(ROLE_LABELS, role), value: data[role] ?? 0, tone: ROLE_TONES[role] }))} emptyText="Aucun compte actif." />
+      )}
+    </Card>
+  );
+}
+
+function ShortcutList({ items }: { items: { to: string; icon: IconName; label: string; text: string }[] }) {
+  return (
+    <Card>
+      <CardHeader title="Raccourcis" icon="arrowRight" />
+      <ul className="-my-1 space-y-0.5">
+        {items.map((item) => (
+          <li key={item.to}>
+            <Link to={item.to} className="ui-row-link">
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-50 text-brand-700">
+                  <Icon name={item.icon} size={16} />
+                </span>
+                <span className="min-w-0">
+                  <span className="ui-row-title">{item.label}</span>
+                  <span className="ui-row-meta">{item.text}</span>
+                </span>
+              </span>
+              <Icon name="chevronRight" size={16} className="shrink-0 text-ink-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function AdminHome() {
   const user = useUser();
-  const accounts = useActiveAccounts(PRO_ROLES.map((item) => item.role));
+  const accounts = useActiveAccounts(PRO_ROLES);
   const inactive = useQuery(() => api.users.list({ is_active: "false", page_size: 1 }), [], { tags: ["users"] });
+  const month = useQuery(() => api.dashboard.stats({ from: daysAgoISO(30), to: todayISO() }), [], { tags: ["stats"] });
   const data = accounts.data;
-  const totalActive = data ? PRO_ROLES.reduce((sum, item) => sum + (data[item.role] ?? 0), 0) : "—";
+  const totalActive = data ? PRO_ROLES.reduce((sum, role) => sum + (data[role] ?? 0), 0) : "—";
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Administration de structure"
+        eyebrow={`Administration de structure · ${todayLabel()}`}
         title={user.structure_name ?? "Ma structure"}
-        description="Équipe, activité agrégée et traçabilité de la structure. Aucune donnée médicale individuelle n'est accessible depuis cet espace."
+        description="Équipe et traçabilité de la structure. Aucune donnée médicale individuelle n'est accessible depuis cet espace."
         actions={
           <ButtonLink to="/utilisateurs?nouveau=1" icon="plus" variant="primary">
             Créer un compte
           </ButtonLink>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Professionnels actifs" value={totalActive} icon="users" to="/utilisateurs" />
-        {PRO_ROLES.map((item) => (
-          <StatCard key={item.role} label={labelOf(ROLE_LABELS, item.role)} value={data ? data[item.role] ?? 0 : "—"} hint="Comptes actifs" icon="user" tone={item.tone} to="/utilisateurs" />
-        ))}
-        <StatCard label="Comptes désactivés" value={countOf(inactive)} icon="lock" tone="neutral" to="/utilisateurs" />
-      </div>
+      <StatGrid>
+        <StatCard
+          label="Professionnels actifs"
+          value={totalActive}
+          hint={data ? `${data.sage_femme ?? 0} SF · ${data.infirmier ?? 0} inf. · ${data.gynecologue ?? 0} spéc.` : undefined}
+          icon="users"
+          to="/utilisateurs"
+        />
+        <StatCard label="Comptes désactivés" value={countOf(inactive)} hint="Conservés, sans accès" icon="lock" tone="neutral" to="/utilisateurs" />
+        <StatCard label="Consultations validées" value={month.data ? month.data.consultations.validated : "—"} hint="30 derniers jours" icon="clipboard" tone="info" to="/statistiques" />
+        <StatCard
+          label="Alertes ouvertes"
+          value={month.data ? month.data.alerts.open : "—"}
+          hint="Structure, toutes patientes"
+          icon="alert"
+          tone={month.data?.alerts.open ? "warning" : "success"}
+          to="/statistiques"
+        />
+      </StatGrid>
       <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
-          <StatsPanel />
+        <div className="min-w-0 xl:col-span-2">
+          <RecentActivity limit={10} />
         </div>
-        <div className="space-y-6">
-          <div className="grid gap-3">
-            <QuickAction to="/utilisateurs" icon="users" title="Comptes" text="Créer, modifier, désactiver" />
-            <QuickAction to="/structures" icon="building" title="Ma structure" text="Informations de l'établissement" />
-            <QuickAction to="/audit" icon="list" title="Journal d'audit" text="Actions des comptes de la structure" />
-          </div>
-          <RecentActivity />
+        <div className="min-w-0 space-y-6">
+          <AccountsBreakdown roles={PRO_ROLES} title="Équipe" />
+          <ShortcutList
+            items={[
+              { to: "/utilisateurs", icon: "users", label: "Comptes", text: "Créer, modifier, désactiver" },
+              { to: "/statistiques", icon: "activity", label: "Statistiques", text: "Activité agrégée par période" },
+              { to: "/structures", icon: "building", label: "Ma structure", text: "Informations de l'établissement" },
+            ]}
+          />
         </div>
       </div>
     </div>
@@ -580,13 +644,6 @@ export function AdminHome() {
 }
 
 const ALL_ACCOUNT_ROLES: Role[] = ["patiente", "sage_femme", "infirmier", "gynecologue", "admin"];
-const ROLE_TONES: Partial<Record<Role, "brand" | "accent" | "info" | "warning" | "neutral">> = {
-  patiente: "accent",
-  sage_femme: "brand",
-  infirmier: "info",
-  gynecologue: "warning",
-  admin: "neutral",
-};
 
 function monthWindows(count: number) {
   const now = new Date();
@@ -619,7 +676,16 @@ function ActivityTrend() {
   );
   return (
     <Card>
-      <CardHeader title="Évolution de l'activité" subtitle="Six derniers mois · toutes structures" icon="chart" />
+      <CardHeader
+        title="Évolution de l'activité"
+        subtitle="Six derniers mois · toutes structures"
+        icon="chart"
+        actions={
+          <ButtonLink to="/statistiques" size="sm" variant="ghost" iconRight="arrowRight">
+            Statistiques
+          </ButtonLink>
+        }
+      />
       {trend.error ? (
         <ErrorState error={trend.error} onRetry={trend.reload} />
       ) : !trend.data ? (
@@ -639,6 +705,65 @@ function ActivityTrend() {
   );
 }
 
+/** Indicateurs de fonctionnement : disponibilité de l'API, refus d'accès tracés, délai d'avis. */
+function PlatformHealth() {
+  const ready = useQuery(() => api.health.ready(), []);
+  const denied = useQuery(() => api.audit.list({ outcome: "denied", from: daysAgoISO(7) }), [], { tags: ["audit"] });
+  const month = useQuery(() => api.dashboard.stats({ from: daysAgoISO(30), to: todayISO() }), [], { tags: ["stats"] });
+  const hours = month.data?.teleexpertise.average_response_hours;
+  const rows: { key: string; label: string; value: ReactNode; to?: string }[] = [
+    {
+      key: "api",
+      label: "Service et base de données",
+      value: ready.error ? <Badge tone="danger" dot>Indisponibles</Badge> : ready.data ? <Badge tone="success" dot>Opérationnels</Badge> : <span className="text-ink-muted">…</span>,
+    },
+    {
+      key: "denied",
+      label: "Accès refusés (7 jours)",
+      value: denied.error ? "—" : denied.data ? <Badge tone={denied.data.count ? "warning" : "success"}>{denied.data.count}</Badge> : "…",
+      to: "/audit",
+    },
+    {
+      key: "tele",
+      label: "Délai moyen d'avis (30 jours)",
+      value: month.error ? "—" : !month.data ? "…" : hours === null || hours === undefined ? <span className="text-ink-muted">Aucun avis</span> : <span className="font-semibold tabular">{hours} h</span>,
+      to: "/statistiques",
+    },
+    {
+      key: "open",
+      label: "Alertes ouvertes (réseau)",
+      value: month.error ? "—" : month.data ? <span className="font-semibold tabular">{month.data.alerts.open}</span> : "…",
+      to: "/statistiques",
+    },
+  ];
+  return (
+    <Card>
+      <CardHeader title="Fonctionnement de la plateforme" icon="activity" />
+      <ul className="-my-1 divide-y divide-line">
+        {rows.map((row) => {
+          const content = (
+            <>
+              <span className="min-w-0 truncate text-ink-soft">{row.label}</span>
+              <span className="shrink-0">{row.value}</span>
+            </>
+          );
+          return (
+            <li key={row.key}>
+              {row.to ? (
+                <Link to={row.to} className="flex items-center justify-between gap-3 py-2.5 hover:text-brand-700">
+                  {content}
+                </Link>
+              ) : (
+                <div className="flex items-center justify-between gap-3 py-2.5">{content}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 export function SuperAdminHome() {
   const user = useUser();
   const accounts = useActiveAccounts(ALL_ACCOUNT_ROLES);
@@ -646,60 +771,68 @@ export function SuperAdminHome() {
   const { structures: structureList } = useStructures();
   const data = accounts.data;
   const professionals = data ? (data.sage_femme ?? 0) + (data.infirmier ?? 0) + (data.gynecologue ?? 0) : "—";
+  const totalUsers = data ? ALL_ACCOUNT_ROLES.reduce((sum, role) => sum + (data[role] ?? 0), 0) : "—";
   const activeStructures = structureList.filter((item) => item.is_active).length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow={`Super-administration · ${todayLabel()}`}
-        title={`Vue globale · ${user.first_name}`}
-        description="Supervision de la plateforme : réseau des structures, comptes, activité agrégée et sécurité. Aucun contenu médical individuel n'est affiché."
+        title="Vue globale"
+        description={`Bonjour ${user.first_name}. Réseau, comptes, activité agrégée et sécurité. Aucun contenu médical individuel n'est affiché.`}
         actions={
           <>
-            <ButtonLink to="/structures" icon="building" variant="primary">
-              Structures
+            <ButtonLink to="/utilisateurs?nouveau=1" icon="plus" variant="primary">
+              Créer un compte
             </ButtonLink>
-            <ButtonLink to="/utilisateurs" icon="users">
-              Comptes
+            <ButtonLink to="/structures" icon="building">
+              Structures
             </ButtonLink>
           </>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-        <StatCard label="Comptes patientes" value={data ? data.patiente ?? 0 : "—"} hint="Comptes actifs (dossiers sans compte non inclus)" icon="heart" tone="accent" to="/utilisateurs" />
-        <StatCard label="Professionnels actifs" value={professionals} hint="Sages-femmes, infirmier·ères, spécialistes" icon="users" to="/utilisateurs" />
-        <StatCard label="Sages-femmes" value={data ? data.sage_femme ?? 0 : "—"} icon="user" tone="brand" to="/utilisateurs" />
-        <StatCard label="Infirmier·ères" value={data ? data.infirmier ?? 0 : "—"} icon="user" tone="info" to="/utilisateurs" />
-        <StatCard label="Spécialistes" value={data ? data.gynecologue ?? 0 : "—"} hint="Gynécologues-obstétricien·nes" icon="stethoscope" tone="warning" to="/utilisateurs" />
-        <StatCard label="Établissements" value={countOf(structures)} hint={structureList.length ? `${activeStructures} actif(s)` : undefined} icon="building" tone="neutral" to="/structures" />
-      </div>
+      <StatGrid>
+        <StatCard label="Utilisateurs actifs" value={totalUsers} hint="Tous rôles (hors super-admin)" icon="users" to="/utilisateurs" />
+        <StatCard label="Patientèle" value={data ? data.patiente ?? 0 : "—"} hint="Comptes patientes actifs" icon="heart" tone="accent" to="/utilisateurs" />
+        <StatCard
+          label="Professionnels actifs"
+          value={professionals}
+          hint={data ? `${data.sage_femme ?? 0} SF · ${data.infirmier ?? 0} inf. · ${data.gynecologue ?? 0} spéc.` : undefined}
+          icon="stethoscope"
+          tone="info"
+          to="/utilisateurs"
+        />
+        <StatCard
+          label="Structures actives"
+          value={structureList.length ? activeStructures : "—"}
+          hint={structures.data ? `Sur ${structures.data.count} au total` : undefined}
+          icon="building"
+          tone="neutral"
+          to="/structures"
+        />
+      </StatGrid>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+        <div className="min-w-0 xl:col-span-2">
           <ActivityTrend />
         </div>
-        <Card>
-          <CardHeader title="Répartition des comptes actifs" icon="users" />
-          {accounts.error ? (
-            <ErrorState error={accounts.error} onRetry={accounts.reload} />
-          ) : !data ? (
-            <Skeleton lines={5} />
-          ) : (
-            <HorizontalBars
-              data={ALL_ACCOUNT_ROLES.map((role) => ({ key: role, label: labelOf(ROLE_LABELS, role), value: data[role] ?? 0, tone: ROLE_TONES[role] }))}
-              emptyText="Aucun compte actif."
-            />
-          )}
-        </Card>
+        <div className="min-w-0">
+          <AccountsBreakdown roles={ALL_ACCOUNT_ROLES} title="Répartition des comptes" />
+        </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <StatsPanel allowStructureFilter />
-        </div>
-        <div className="space-y-6">
+        <div className="min-w-0 xl:col-span-2">
           <RecentActivity />
-          <QuickAction to="/urgence" icon="shieldAlert" title="Accès d'urgence" text="Bris de glace justifié et tracé" />
+        </div>
+        <div className="min-w-0 space-y-6">
+          <PlatformHealth />
+          <ShortcutList
+            items={[
+              { to: "/urgence", icon: "shieldAlert", label: "Accès d'urgence", text: "Bris de glace justifié et tracé" },
+              { to: "/audit", icon: "list", label: "Journal d'audit", text: "Toutes les actions tracées" },
+            ]}
+          />
         </div>
       </div>
     </div>

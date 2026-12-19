@@ -10,7 +10,8 @@ import { api } from "../../api/endpoints";
 import { isApiError } from "../../api/client";
 import type { Patient, RecordOverview } from "../../api/types";
 import { useUser } from "../../auth/AuthContext";
-import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, DescriptionList, EmptyState, ErrorState, Notice, PageHeader, Skeleton, Tabs } from "../../components/ui";
+import { Icon, type IconName } from "../../components/Icon";
+import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, DescriptionList, EmptyState, ErrorState, Notice, PageHeader, Skeleton } from "../../components/ui";
 import { ageFrom, formatDate, formatDateTime, formatRelative, gestationalAge } from "../../lib/format";
 import {
   ALERT_SEVERITY,
@@ -43,6 +44,7 @@ import {
 
 type Tab =
   | "synthese"
+  | "identite"
   | "grossesse"
   | "consultations"
   | "constantes"
@@ -56,30 +58,152 @@ type Tab =
   | "chronologie"
   | "acces";
 
-const TABS: { value: Tab; label: string }[] = [
-  { value: "synthese", label: "Synthèse" },
-  { value: "consultations", label: "Consultations" },
-  { value: "grossesse", label: "Grossesse" },
-  { value: "constantes", label: "Constantes" },
-  { value: "examens", label: "Examens" },
-  { value: "prescriptions", label: "Prescriptions" },
-  { value: "consignes", label: "Consignes" },
-  { value: "profil", label: "Profil & antécédents" },
-  { value: "alertes", label: "Alertes" },
-  { value: "orientations", label: "Orientations" },
-  { value: "documents", label: "Documents" },
-  { value: "chronologie", label: "Chronologie" },
-  { value: "acces", label: "Accès & consentements" },
+interface SectionLink {
+  value: Tab;
+  label: string;
+  icon: IconName;
+}
+
+/** Sections du dossier, regroupées par usage (navigation latérale sur grand écran, liste groupée sur mobile). */
+const SECTION_GROUPS: { title: string; items: SectionLink[] }[] = [
+  {
+    title: "Vue d'ensemble",
+    items: [
+      { value: "synthese", label: "Synthèse", icon: "home" },
+      { value: "identite", label: "Informations personnelles", icon: "user" },
+      { value: "chronologie", label: "Chronologie", icon: "clock" },
+    ],
+  },
+  {
+    title: "Suivi médical",
+    items: [
+      { value: "consultations", label: "Consultations", icon: "clipboard" },
+      { value: "grossesse", label: "Suivi prénatal", icon: "baby" },
+      { value: "constantes", label: "Constantes", icon: "activity" },
+      { value: "examens", label: "Examens et résultats", icon: "flask" },
+    ],
+  },
+  {
+    title: "Antécédents et traitements",
+    items: [
+      { value: "profil", label: "Profil et antécédents", icon: "heart" },
+      { value: "prescriptions", label: "Prescriptions", icon: "pill" },
+      { value: "consignes", label: "Consignes et recommandations", icon: "list" },
+    ],
+  },
+  {
+    title: "Coordination",
+    items: [
+      { value: "alertes", label: "Alertes", icon: "alert" },
+      { value: "orientations", label: "Orientations", icon: "route" },
+      { value: "documents", label: "Documents", icon: "file" },
+      { value: "acces", label: "Accès et consentements", icon: "lock" },
+    ],
+  },
 ];
+const TABS: SectionLink[] = SECTION_GROUPS.flatMap((group) => group.items);
+
+function SectionNav({ value, onChange, counts }: { value: Tab; onChange: (tab: Tab) => void; counts: Partial<Record<Tab, number>> }) {
+  const current = TABS.find((item) => item.value === value);
+  return (
+    <>
+      {/* Mobile, tablette et écran intermédiaire : liste native groupée, toutes les sections accessibles sans défilement horizontal. */}
+      <div className="xl:hidden">
+        <label htmlFor="record-section" className="sr-only">
+          Section du dossier
+        </label>
+        <div className="ui-select-wrap">
+          <select id="record-section" className="ui-input ui-select font-medium" value={value} onChange={(event) => onChange(event.target.value as Tab)}>
+            {SECTION_GROUPS.map((group) => (
+              <optgroup key={group.title} label={group.title}>
+                {group.items.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                    {counts[item.value] ? ` (${counts[item.value]})` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <Icon name="chevronDown" size={16} className="ui-select-icon" />
+        </div>
+        {current && <span className="sr-only">Section affichée : {current.label}</span>}
+      </div>
+      {/* Grand écran (≥ 1280 px) : navigation latérale collante. */}
+      <nav className="ui-section-nav hidden xl:block" aria-label="Sections du dossier">
+        {SECTION_GROUPS.map((group) => (
+          <div key={group.title}>
+            <p className="ui-section-nav-group">{group.title}</p>
+            <ul className="space-y-0.5">
+              {group.items.map((item) => (
+                <li key={item.value}>
+                  <button
+                    type="button"
+                    className={`ui-section-nav-link ${item.value === value ? "ui-section-nav-link-active" : ""}`}
+                    aria-current={item.value === value ? "page" : undefined}
+                    onClick={() => onChange(item.value)}
+                  >
+                    <Icon name={item.icon} size={16} className="mt-0.5 shrink-0" />
+                    <span className="min-w-0 flex-1">{item.label}</span>
+                    {counts[item.value] ? <span className="rounded-full bg-danger-50 px-1.5 text-2xs font-semibold text-danger-600">{counts[item.value]}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+function IdentitySection({ patient, canWrite, onEdit }: { patient: Patient; canWrite: boolean; onEdit: () => void }) {
+  const age = ageFrom(patient.birth_date);
+  return (
+    <Card>
+      <CardHeader
+        title="Informations personnelles"
+        subtitle={`Dossier n° ${patient.record_number} · mis à jour ${formatRelative(patient.updated_at)}`}
+        icon="user"
+        actions={
+          <>
+            <HistoryButton load={() => api.patients.history(patient.id)} title="Fiche d'identité" />
+            {canWrite && (
+              <Button size="sm" icon="edit" onClick={onEdit}>
+                Modifier
+              </Button>
+            )}
+          </>
+        }
+      />
+      <DescriptionList
+        items={[
+          { label: "Nom", value: patient.last_name.toUpperCase() },
+          { label: "Prénom", value: patient.first_name },
+          { label: "Date de naissance", value: patient.birth_date ? `${formatDate(patient.birth_date)}${age !== null ? ` (${age} ans)` : ""}` : "Non renseignée", empty: !patient.birth_date },
+          { label: "Téléphone", value: patient.phone || "Non renseigné", empty: !patient.phone },
+          { label: "Localité", value: patient.locality || "Non renseignée", empty: !patient.locality },
+          {
+            label: "Personne à prévenir",
+            value: patient.emergency_contact_name ? `${patient.emergency_contact_name}${patient.emergency_contact_phone ? ` · ${patient.emergency_contact_phone}` : ""}` : "Non renseignée",
+            empty: !patient.emergency_contact_name,
+          },
+          { label: "Espace patiente", value: patient.has_account ? "Compte relié au dossier" : "Aucun compte relié", empty: !patient.has_account },
+          { label: "Dossier créé le", value: formatDate(patient.created_at) },
+        ]}
+      />
+    </Card>
+  );
+}
 
 function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Tab) => void }) {
   const pregnancy = record.ongoing_pregnancy;
   const ga = gestationalAge(pregnancy?.last_menstrual_period);
   const vitals = record.latest_vital_signs[0];
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
+    <div className="grid gap-5 min-[1400px]:grid-cols-2">
       {record.open_alerts.length > 0 && (
-        <div className="xl:col-span-2">
+        <div className="min-[1400px]:col-span-2">
           <Notice tone="danger" title={`${record.open_alerts.length} alerte(s) non résolue(s)`} action={<Button size="sm" onClick={() => onOpen("alertes")}>Voir</Button>}>
             <ul className="mt-1 space-y-0.5">
               {record.open_alerts.map((alert) => (
@@ -103,7 +227,7 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
             ]}
           />
         ) : (
-          <p className="text-[13.5px] text-ink-muted">Aucune grossesse en cours.</p>
+          <p className="text-base text-ink-muted">Aucune grossesse en cours.</p>
         )}
       </Card>
       <Card>
@@ -117,7 +241,7 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
             ]}
           />
         ) : (
-          <p className="text-[13.5px] text-ink-muted">Profil non renseigné.</p>
+          <p className="text-base text-ink-muted">Profil non renseigné.</p>
         )}
         {record.antecedents.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-1.5">
@@ -135,7 +259,7 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
         <CardHeader title="Dernières constantes" icon="activity" actions={<Button size="sm" variant="ghost" onClick={() => onOpen("constantes")}>Historique</Button>} />
         {vitals ? (
           <>
-            <p className="mb-2 text-[12.5px] text-ink-muted">{formatDateTime(vitals.measured_at)}</p>
+            <p className="mb-2 text-sm text-ink-muted">{formatDateTime(vitals.measured_at)}</p>
             <DescriptionList
               cols={2}
               items={[
@@ -149,7 +273,7 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
             />
           </>
         ) : (
-          <p className="text-[13.5px] text-ink-muted">Aucune mesure.</p>
+          <p className="text-base text-ink-muted">Aucune mesure.</p>
         )}
       </Card>
       <Card>
@@ -158,22 +282,22 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
           <ul className="divide-y divide-line">
             {record.recent_consultations.map((item) => (
               <li key={item.id} className="py-2.5">
-                <p className="text-[14px] font-medium">
+                <p className="text-base font-medium">
                   {CONSULTATION_KIND_LABELS[item.kind]} · {formatDate(item.occurred_at)}{" "}
                   <Badge tone={CONSULTATION_STATUS[item.status].tone}>{CONSULTATION_STATUS[item.status].label}</Badge>
                 </p>
-                <p className="line-clamp-2 text-[13px] text-ink-muted">{item.assessment || item.reason}</p>
+                <p className="line-clamp-2 text-sm text-ink-muted">{item.assessment || item.reason}</p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-[13.5px] text-ink-muted">Aucune consultation.</p>
+          <p className="text-base text-ink-muted">Aucune consultation.</p>
         )}
       </Card>
       <Card>
         <CardHeader title="Traitements en cours" icon="pill" />
         {record.active_prescriptions.length ? (
-          <ul className="space-y-1.5 text-[14px]">
+          <ul className="space-y-1.5 text-base">
             {record.active_prescriptions.map((item) => (
               <li key={item.id}>
                 <span className="font-medium">{item.medication}</span>
@@ -182,15 +306,15 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
             ))}
           </ul>
         ) : (
-          <p className="text-[13.5px] text-ink-muted">Aucun traitement en cours.</p>
+          <p className="text-base text-ink-muted">Aucun traitement en cours.</p>
         )}
       </Card>
       <Card>
         <CardHeader title="Orientations et avis en cours" icon="route" />
         {record.open_referrals.length === 0 && record.open_teleexpertise_requests.length === 0 ? (
-          <p className="text-[13.5px] text-ink-muted">Aucune orientation ni demande d'avis en cours.</p>
+          <p className="text-base text-ink-muted">Aucune orientation ni demande d'avis en cours.</p>
         ) : (
-          <ul className="space-y-2 text-[14px]">
+          <ul className="space-y-2 text-base">
             {record.open_referrals.map((item) => (
               <li key={item.id}>
                 {REFERRAL_DECISION_LABELS[item.decision]} <Badge tone={REFERRAL_STATE[item.state].tone}>{REFERRAL_STATE[item.state].label}</Badge>
@@ -256,6 +380,9 @@ export function PatientRecordPage() {
 
   const data = patient.data;
   const age = ageFrom(data?.birth_date);
+  const overview = record.data;
+  const ga = gestationalAge(overview?.ongoing_pregnancy?.last_menstrual_period);
+  const counts: Partial<Record<Tab, number>> = { alertes: overview?.open_alerts.length };
   return (
     <div className="space-y-5">
       <PageHeader
@@ -263,9 +390,9 @@ export function PatientRecordPage() {
         eyebrow={data ? `Dossier n° ${data.record_number}` : "Dossier patiente"}
         title={
           data ? (
-            <span className="flex items-center gap-3">
+            <span className="flex min-w-0 items-center gap-3">
               <Avatar first={data.first_name} last={data.last_name} size="lg" tone="accent" />
-              <span>
+              <span className="min-w-0 break-words">
                 {data.last_name.toUpperCase()} {data.first_name}
               </span>
             </span>
@@ -275,18 +402,28 @@ export function PatientRecordPage() {
         }
         description={
           data && (
-            <span>
-              {age !== null ? `${age} ans · née le ${formatDate(data.birth_date)}` : "Date de naissance non renseignée"}
-              {data.locality ? ` · ${data.locality}` : ""}
-              {data.phone ? ` · ${data.phone}` : ""}
-              {data.emergency_contact_name ? ` · À prévenir : ${data.emergency_contact_name} ${data.emergency_contact_phone}` : ""}
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span>{age !== null ? `${age} ans · née le ${formatDate(data.birth_date)}` : "Date de naissance non renseignée"}</span>
+              {data.locality && <span className="inline-flex items-center gap-1"><Icon name="mapPin" size={14} />{data.locality}</span>}
+              {data.phone && <span className="inline-flex items-center gap-1 tabular"><Icon name="phone" size={14} />{data.phone}</span>}
+              {ga && <Badge tone="accent">Grossesse · {ga.weeks} SA + {ga.days} j</Badge>}
+              {overview?.medical_profile && overview.medical_profile.blood_group !== "unknown" && (
+                <Badge tone="neutral">
+                  Groupe {BLOOD_GROUP_LABELS[overview.medical_profile.blood_group]} {RHESUS_LABELS[overview.medical_profile.rhesus]}
+                </Badge>
+              )}
+              {overview && overview.open_alerts.length > 0 && (
+                <button type="button" onClick={() => setTab("alertes")} className="ui-badge ui-tone-danger hover:brightness-95">
+                  <span className="ui-badge-dot" aria-hidden="true" />
+                  {overview.open_alerts.length} alerte(s) ouverte(s)
+                </button>
+              )}
             </span>
           )
         }
         actions={
           data && (
             <>
-              <HistoryButton load={() => api.patients.history(data.id)} title="Fiche d'identité" />
               {canWrite && (
                 <Button icon="edit" onClick={() => setEditing(true)}>
                   Modifier
@@ -315,30 +452,36 @@ export function PatientRecordPage() {
         </Notice>
       )}
 
-      <Tabs label="Sections du dossier" tabs={TABS} value={tab} onChange={setTab} />
-
-      {!data ? (
-        <Card>
-          <Skeleton lines={6} />
-        </Card>
-      ) : (
-        <div role="tabpanel">
-          {tab === "synthese" &&
-            (record.error ? <ErrorState error={record.error} onRetry={record.reload} /> : record.data ? <Overview record={record.data} onOpen={setTab} /> : <Skeleton lines={6} />)}
-          {tab === "grossesse" && <PregnancySection patientId={patientId} canWrite={canWrite} />}
-          {tab === "consultations" && <ConsultationSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "constantes" && <VitalSignsSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "examens" && <ExamSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "prescriptions" && <PrescriptionSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "consignes" && <InstructionSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "profil" && <ProfileSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "alertes" && <AlertSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "orientations" && <ReferralSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "documents" && <DocumentSection patientId={patientId} canWrite={canWrite} />}
-          {tab === "chronologie" && <TimelineSection patientId={patientId} />}
-          {tab === "acces" && <AccessSection patient={data} canWrite={canWrite} />}
+      <div className="grid gap-5 xl:grid-cols-[224px_minmax(0,1fr)] xl:gap-8">
+        <aside className="min-w-0">
+          <SectionNav value={tab} onChange={setTab} counts={counts} />
+        </aside>
+        <div className="min-w-0" role="region" aria-label={TABS.find((item) => item.value === tab)?.label}>
+          {!data ? (
+            <Card>
+              <Skeleton lines={6} />
+            </Card>
+          ) : (
+            <>
+              {tab === "synthese" &&
+                (record.error ? <ErrorState error={record.error} onRetry={record.reload} /> : record.data ? <Overview record={record.data} onOpen={setTab} /> : <Skeleton lines={6} />)}
+              {tab === "identite" && <IdentitySection patient={data} canWrite={canWrite} onEdit={() => setEditing(true)} />}
+              {tab === "grossesse" && <PregnancySection patientId={patientId} canWrite={canWrite} />}
+              {tab === "consultations" && <ConsultationSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "constantes" && <VitalSignsSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "examens" && <ExamSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "prescriptions" && <PrescriptionSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "consignes" && <InstructionSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "profil" && <ProfileSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "alertes" && <AlertSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "orientations" && <ReferralSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "documents" && <DocumentSection patientId={patientId} canWrite={canWrite} />}
+              {tab === "chronologie" && <TimelineSection patientId={patientId} />}
+              {tab === "acces" && <AccessSection patient={data} canWrite={canWrite} />}
+            </>
+          )}
         </div>
-      )}
+      </div>
       {editing && data && <PatientFormModal patient={data} onClose={() => setEditing(false)} />}
     </div>
   );

@@ -59,7 +59,7 @@ function useConsultationOptions(patientId: string): [string, string][] {
 function Line({ label, value }: { label: string; value: ReactNode }) {
   if (value === null || value === undefined || value === "") return null;
   return (
-    <p className="text-[13.5px]">
+    <p className="text-base">
       <span className="text-ink-muted">{label} : </span>
       <span className="whitespace-pre-line">{value}</span>
     </p>
@@ -323,6 +323,17 @@ export function VitalSignsSection({ patientId, canWrite }: SectionProps) {
         { name: "fetal_heart_rate", label: "BCF (bpm)", type: "number" },
         { name: "notes", label: "Notes", type: "textarea" },
       ]}
+      columns={[
+        { key: "date", header: "Mesure", primary: true, cell: (item) => <span className="font-medium whitespace-nowrap">{formatDateTime(item.measured_at)}</span> },
+        { key: "bp", header: "TA (mmHg)", isEmpty: (item) => item.systolic_bp === null, cell: (item) => (item.systolic_bp !== null ? <span className="tabular">{item.systolic_bp}/{item.diastolic_bp ?? "?"}</span> : "—") },
+        { key: "pulse", header: "Pouls", isEmpty: (item) => item.pulse === null, cell: (item) => (item.pulse !== null ? <span className="tabular">{item.pulse} bpm</span> : "—") },
+        { key: "temp", header: "Temp.", label: "Température", isEmpty: (item) => item.temperature_c === null, cell: (item) => (item.temperature_c !== null ? <span className="tabular">{item.temperature_c} °C</span> : "—") },
+        { key: "weight", header: "Poids", isEmpty: (item) => item.weight_kg === null, cell: (item) => (item.weight_kg !== null ? <span className="tabular">{item.weight_kg} kg</span> : "—") },
+        { key: "height", header: "Taille", hideBelow: "xl", isEmpty: (item) => item.height_cm === null, cell: (item) => (item.height_cm !== null ? <span className="tabular">{item.height_cm} cm</span> : "—") },
+        { key: "hu", header: "HU", label: "Hauteur utérine", hideBelow: "lg", isEmpty: (item) => item.fundal_height_cm === null, cell: (item) => (item.fundal_height_cm !== null ? <span className="tabular">{item.fundal_height_cm} cm</span> : "—") },
+        { key: "bcf", header: "BCF", label: "Bruits du cœur fœtal", hideBelow: "lg", isEmpty: (item) => item.fetal_heart_rate === null, cell: (item) => (item.fetal_heart_rate !== null ? <span className="tabular">{item.fetal_heart_rate} bpm</span> : "—") },
+        { key: "notes", header: "Notes", hideBelow: "xl", isEmpty: (item) => !item.notes, cell: (item) => (item.notes ? <span className="line-clamp-2 max-w-[220px] text-sm text-ink-soft">{item.notes}</span> : "—") },
+      ]}
       renderItem={(item) => {
         const parts = [
           item.systolic_bp !== null && item.diastolic_bp !== null && `TA ${item.systolic_bp}/${item.diastolic_bp} mmHg`,
@@ -336,7 +347,7 @@ export function VitalSignsSection({ patientId, canWrite }: SectionProps) {
         return (
           <div>
             <p className="font-semibold">{formatDateTime(item.measured_at)}</p>
-            <p className="text-[13.5px]">{parts.length ? parts.join(" · ") : "Aucune valeur saisie"}</p>
+            <p className="text-base">{parts.length ? parts.join(" · ") : "Aucune valeur saisie"}</p>
             <Line label="Notes" value={item.notes} />
           </div>
         );
@@ -352,7 +363,7 @@ export function ExamSection({ patientId, canWrite }: SectionProps) {
   return (
     <ClinicalSection<ExamResult>
       sectionKey="exam-results"
-      title="Résultats d'examens"
+      title="Examens et résultats"
       icon="flask"
       patientId={patientId}
       resource={r(api.care.examResults)}
@@ -376,7 +387,7 @@ export function ExamSection({ patientId, canWrite }: SectionProps) {
           </p>
           <Line label="Date" value={item.performed_on && formatDate(item.performed_on)} />
           <Line label="Résultat" value={item.result} />
-          {item.document && <p className="text-[12.5px] text-ink-muted">Document joint (onglet Documents)</p>}
+          {item.document && <p className="text-sm text-ink-muted">Document joint (onglet Documents)</p>}
         </div>
       )}
     />
@@ -410,15 +421,45 @@ export function PrescriptionSection({ patientId, canWrite }: SectionProps) {
         { name: "instructions", label: "Instructions", type: "textarea" },
         { name: "shared_with_patient", label: "Visible dans l'espace patiente", type: "checkbox" },
       ]}
+      columns={[
+        {
+          key: "medication",
+          header: "Médicament",
+          primary: true,
+          cell: (item) => (
+            <span className="block min-w-0 md:max-w-[280px]">
+              <span className="block font-medium">{item.medication}</span>
+              {item.instructions && <span className="block text-xs whitespace-pre-line text-ink-muted">{item.instructions}</span>}
+            </span>
+          ),
+        },
+        {
+          key: "posology",
+          header: "Posologie",
+          isEmpty: (item) => ![item.dosage, item.frequency, item.duration].some(Boolean),
+          cell: (item) => [item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ") || "—",
+        },
+        {
+          key: "state",
+          header: "Statut",
+          cell: (item) => (
+            <span className="inline-flex flex-wrap justify-end gap-1 md:justify-start">
+              {item.stopped_at ? <Badge tone="muted">Arrêtée le {formatDate(item.stopped_at)}</Badge> : <Badge tone="success">En cours</Badge>}
+              {item.shared_with_patient && <Badge tone="brand">Partagée</Badge>}
+            </span>
+          ),
+        },
+        { key: "date", header: "Prescrite le", hideBelow: "lg", cell: (item) => <span className="whitespace-nowrap">{formatDate(item.created_at)}</span> },
+      ]}
       renderItem={(item) => (
         <div>
           <p className="font-semibold">
             {item.medication} {item.stopped_at ? <Badge tone="muted">Arrêtée le {formatDate(item.stopped_at)}</Badge> : <Badge tone="success">En cours</Badge>}{" "}
             {item.shared_with_patient && <Badge tone="brand">Partagée</Badge>}
           </p>
-          <p className="text-[13.5px]">{[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}</p>
+          <p className="text-base">{[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}</p>
           <Line label="Instructions" value={item.instructions} />
-          <p className="text-[12.5px] text-ink-muted">Prescrite le {formatDate(item.created_at)}</p>
+          <p className="text-sm text-ink-muted">Prescrite le {formatDate(item.created_at)}</p>
         </div>
       )}
     />
@@ -432,7 +473,7 @@ export function InstructionSection({ patientId, canWrite }: SectionProps) {
   return (
     <ClinicalSection<CareInstruction>
       sectionKey="instructions"
-      title="Consignes"
+      title="Consignes et recommandations"
       subtitle="Conseils et consignes de suivi ; visibles par la patiente si vous le choisissez."
       icon="info"
       patientId={patientId}
@@ -454,7 +495,7 @@ export function InstructionSection({ patientId, canWrite }: SectionProps) {
           <p className="font-semibold">
             {item.title} {item.visible_to_patient && <Badge tone="brand">Visible patiente</Badge>}
           </p>
-          <p className="whitespace-pre-line text-[13.5px]">{item.content}</p>
+          <p className="whitespace-pre-line text-base">{item.content}</p>
         </div>
       )}
     />
@@ -488,7 +529,7 @@ export function AlertActions({ item, tags }: { item: MedicalAlert; tags: string[
       <Button size="sm" variant="subtle" icon="check" onClick={() => setResolving(true)}>
         Résoudre
       </Button>
-      {acknowledge.error && <span className="text-[12.5px] text-danger-600">{acknowledge.error}</span>}
+      {acknowledge.error && <span className="text-sm text-danger-600">{acknowledge.error}</span>}
       <ConfirmDialog
         open={resolving}
         title="Résoudre l'alerte"
@@ -537,7 +578,7 @@ export function AlertSection({ patientId, canWrite }: SectionProps) {
           </p>
           <Line label="Description" value={item.description} />
           <Line label="Résolution" value={item.resolution_note} />
-          <p className="text-[12.5px] text-ink-muted">Signalée le {formatDateTime(item.created_at)}</p>
+          <p className="text-sm text-ink-muted">Signalée le {formatDateTime(item.created_at)}</p>
         </div>
       )}
       renderActions={canWrite ? (item) => <AlertActions item={item} tags={[`alerts:${patientId}`, `record:${patientId}`]} /> : undefined}
@@ -569,7 +610,7 @@ function ReferralActions({ item, patientId }: { item: Referral; patientId: strin
           {text}
         </Button>
       ))}
-      {move.error && <span className="text-[12.5px] text-danger-600">{move.error}</span>}
+      {move.error && <span className="text-sm text-danger-600">{move.error}</span>}
     </>
   );
 }
@@ -618,7 +659,7 @@ export function ReferralSection({ patientId, canWrite }: SectionProps) {
           <Line label="Vers" value={structureName(item.to_structure) ?? item.destination_label} />
           <Line label="Motif" value={item.reason} />
           <Line label="Notes" value={item.notes} />
-          <p className="text-[12.5px] text-ink-muted">
+          <p className="text-sm text-ink-muted">
             Décidée le {formatDate(item.created_at)}
             {item.sent_at && ` · envoyée le ${formatDate(item.sent_at)}`}
             {item.received_at && ` · reçue le ${formatDate(item.received_at)}`}

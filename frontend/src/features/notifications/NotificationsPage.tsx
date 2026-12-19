@@ -83,8 +83,8 @@ export function NotificationsPage() {
                     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.is_read ? "bg-transparent" : "bg-accent-500"}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1">
                       <span className={`block ${item.is_read ? "" : "font-semibold"}`}>{item.title}</span>
-                      {item.body && <span className="block text-[13.5px] text-ink-soft">{item.body}</span>}
-                      <span className="block text-[12.5px] text-ink-muted" title={formatDateTime(item.created_at)}>
+                      {item.body && <span className="block text-base text-ink-soft">{item.body}</span>}
+                      <span className="block text-sm text-ink-muted" title={formatDateTime(item.created_at)}>
                         {formatRelative(item.created_at)}
                         {!item.is_read && " · non lue"}
                       </span>

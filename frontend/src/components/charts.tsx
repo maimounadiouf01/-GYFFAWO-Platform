@@ -25,12 +25,12 @@ export interface BarDatum {
 /** Barres horizontales triées : répartition d'un total. */
 export function HorizontalBars({ data, emptyText = "Aucune donnée.", unit }: { data: BarDatum[]; emptyText?: string; unit?: string }) {
   const max = Math.max(0, ...data.map((item) => item.value));
-  if (!data.length || max === 0) return <p className="text-[13.5px] text-ink-muted">{emptyText}</p>;
+  if (!data.length || max === 0) return <p className="text-base text-ink-muted">{emptyText}</p>;
   return (
     <ul className="space-y-2.5">
       {data.map((item) => (
         <li key={item.key}>
-          <div className="mb-1 flex justify-between gap-3 text-[13.5px]">
+          <div className="mb-1 flex justify-between gap-3 text-base">
             <span className="truncate">{item.label}</span>
             <span className="shrink-0 font-semibold tabular">
               {item.value}
@@ -74,7 +74,7 @@ export function ColumnChart({
               const value = values[period.key]?.[serie.key] ?? 0;
               return (
                 <div key={serie.key} className="flex h-full w-full max-w-[22px] flex-col justify-end" title={`${period.label} · ${serie.label} : ${value}`}>
-                  <span className="mb-0.5 text-center text-[10.5px] font-semibold text-ink-muted tabular">{value || ""}</span>
+                  <span className="mb-0.5 text-center text-2xs font-semibold text-ink-muted tabular">{value || ""}</span>
                   <div className={`w-full rounded-t-[4px] ${BAR_TONE[serie.tone]}`} style={{ height: `${(value / max) * 100}%`, minHeight: value ? 3 : 0 }} />
                 </div>
               );
@@ -84,12 +84,12 @@ export function ColumnChart({
       </div>
       <div className="mt-1.5 flex gap-3">
         {periods.map((period) => (
-          <span key={period.key} className="flex-1 truncate text-center text-[11.5px] text-ink-muted capitalize">
+          <span key={period.key} className="flex-1 truncate text-center text-xs text-ink-muted capitalize">
             {period.label}
           </span>
         ))}
       </div>
-      <figcaption className="mt-3 flex flex-wrap gap-4 text-[12.5px] text-ink-soft">
+      <figcaption className="mt-3 flex flex-wrap gap-4 text-sm text-ink-soft">
         {series.map((serie) => (
           <span key={serie.key} className="inline-flex items-center gap-1.5">
             <span className={`h-2.5 w-2.5 rounded-[3px] ${BAR_TONE[serie.tone]}`} />

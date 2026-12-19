@@ -38,10 +38,10 @@ function HistoryModal({ load, title, onClose }: { load: () => Promise<Revision[]
         <ol className="ui-timeline">
           {history.data.map((revision) => (
             <li key={revision.id}>
-              <p className="text-[13px] font-semibold">
+              <p className="text-sm font-semibold">
                 Version {revision.version} · {revision.change} · {formatDateTime(revision.changed_at)}
               </p>
-              <dl className="mt-2 grid gap-x-4 gap-y-1 text-[13px] sm:grid-cols-2">
+              <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
                 {Object.entries(revision.snapshot)
                   .filter(([key]) => !HIDDEN_FIELDS.has(key))
                   .map(([key, value]) => (

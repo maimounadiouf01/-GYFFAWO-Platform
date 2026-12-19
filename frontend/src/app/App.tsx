@@ -18,6 +18,7 @@ import { AppointmentsPage } from "../features/appointments/AppointmentsPage";
 import { LoginPage, RegisterPage } from "../features/auth/AuthPages";
 import { AlertsInbox, SelfReportsInbox } from "../features/care/Inboxes";
 import { AdminHome, ClinicianHome, SpecialistHome, SuperAdminHome } from "../features/dashboard/Homes";
+import { StatsPage } from "../features/dashboard/StatsPage";
 import { NotificationsPage } from "../features/notifications/NotificationsPage";
 import { OfflinePage } from "../features/offline/OfflinePage";
 import { PatientRecordPage } from "../features/patients/PatientRecordPage";
@@ -84,6 +85,7 @@ function ProtectedRoutes() {
         <Route path="/teleexpertise" element={guard(CLINICIANS, <TeleListPage />)} />
         <Route path="/teleexpertise/nouvelle" element={guard(FIELD, <TeleNewPage />)} />
         <Route path="/teleexpertise/:requestId" element={guard(CLINICIANS, <TeleDetailPage />)} />
+        <Route path="/statistiques" element={guard([...FIELD, ...ADMINS], <StatsPage />)} />
         <Route path="/hors-ligne" element={guard(FIELD, <OfflinePage />)} />
         <Route path="/mon-dossier" element={guard(PATIENT, <MyRecordPage />)} />
         <Route path="/mes-documents" element={guard(PATIENT, <MyDocumentsPage />)} />

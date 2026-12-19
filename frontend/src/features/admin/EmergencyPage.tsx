@@ -116,9 +116,9 @@ export function EmergencyPage() {
                   <li key={grant.id}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-mono text-[12.5px]">{grant.patient_id}</p>
-                        <p className="text-[13.5px]">{grant.justification}</p>
-                        <p className="text-[12.5px] text-ink-muted">
+                        <p className="font-mono text-sm">{grant.patient_id}</p>
+                        <p className="text-base">{grant.justification}</p>
+                        <p className="text-sm text-ink-muted">
                           Ouvert le {formatDateTime(grant.created_at)} · {grant.revoked_at ? `révoqué le ${formatDateTime(grant.revoked_at)}` : `expire le ${formatDateTime(grant.expires_at)}`}
                         </p>
                       </div>

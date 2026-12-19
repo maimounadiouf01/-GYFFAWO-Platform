@@ -8,7 +8,7 @@ import { api } from "../../api/endpoints";
 import { useAction, useDebounced, useQuery } from "../../api/hooks";
 import type { ManagedUser, Role } from "../../api/types";
 import { useUser } from "../../auth/AuthContext";
-import { Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, PageHeader, Pagination, SearchInput, SelectField, Skeleton, TextField, useToast } from "../../components/ui";
+import { Avatar, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, FilterBar, ErrorState, FormActions, FormError, FormGrid, Modal, PageHeader, Pagination, SearchInput, SelectField, Skeleton, TextField, useToast } from "../../components/ui";
 import { formatDate, formatRelative } from "../../lib/format";
 import { ROLE_LABELS, ROLE_SHORT } from "../../lib/labels";
 import { assignableRoles, requiresStructure } from "../../lib/roles";
@@ -161,73 +161,92 @@ export function UsersPage() {
         }
       />
       <Card padded={false}>
-        <div className="grid gap-3 border-b border-line p-4 md:grid-cols-4">
-          <div className="md:col-span-4">
+        <FilterBar active={[term, role, structure, active].filter(Boolean).length}>
+          <div className="ui-filters-grow">
             <SearchInput label="Rechercher un compte" placeholder="Nom, prénom, e-mail" value={term} onChange={resetPage(setTerm)} />
           </div>
-          <SelectField label="Rôle" value={role} onChange={(event) => resetPage(setRole)(event.target.value as Role | "")} placeholder="Tous" options={visibleRoles.map((item) => [item, ROLE_SHORT[item]])} />
+          <SelectField label="Rôle" value={role} onChange={(event) => resetPage(setRole)(event.target.value as Role | "")} placeholder="Tous les rôles" options={visibleRoles.map((item) => [item, ROLE_SHORT[item]])} />
           {actor.role === "super_admin" && (
             <SelectField label="Structure" value={structure} onChange={(event) => resetPage(setStructure)(event.target.value)} placeholder="Toutes" options={structures.map((item) => [item.id, item.name])} />
           )}
           <SelectField label="État" value={active} onChange={(event) => resetPage(setActive)(event.target.value as "true" | "false" | "")} placeholder="Tous" options={[["true", "Actifs"], ["false", "Désactivés"]]} />
-        </div>
+        </FilterBar>
         {query.error ? (
-          <ErrorState error={query.error} onRetry={query.reload} />
+          <div className="p-4 sm:p-5">
+            <ErrorState error={query.error} onRetry={query.reload} />
+          </div>
         ) : !query.data ? (
           <div className="p-5">
             <Skeleton lines={5} />
           </div>
         ) : query.data.results.length === 0 ? (
-          <EmptyState icon="users" title="Aucun compte" />
+          <EmptyState icon="users" title="Aucun compte" description={search || role || structure || active ? "Aucun compte ne correspond à ces filtres." : undefined} />
         ) : (
           <>
-            <div className="ui-table-wrap">
-              <table className="ui-table">
-                <thead>
-                  <tr>
-                    <th>Utilisateur</th>
-                    <th>Rôle</th>
-                    <th>Structure</th>
-                    <th>Dernière connexion</th>
-                    <th>État</th>
-                    <th className="text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {query.data.results.map((account) => (
-                    <tr key={account.id}>
-                      <td>
-                        <div className="flex items-center gap-3">
-                          <Avatar first={account.first_name} last={account.last_name} size="sm" />
-                          <div>
-                            <p className="font-semibold">
-                              {account.first_name} {account.last_name}
-                            </p>
-                            <p className="text-[12.5px] text-ink-muted">{account.email}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td>{ROLE_SHORT[account.role]}</td>
-                      <td>{structureName(account.structure_id)}</td>
-                      <td title={account.last_login ? formatDate(account.last_login) : undefined}>{account.last_login ? formatRelative(account.last_login) : "Jamais"}</td>
-                      <td>
-                        {account.is_active ? <Badge tone="success">Actif</Badge> : <Badge tone="muted">Désactivé</Badge>} {account.is_locked && <Badge tone="danger">Verrouillé</Badge>}
-                      </td>
-                      <td className="text-right">
-                        {account.role !== "super_admin" && account.id !== actor.id && (
-                          <div className="flex justify-end gap-1">
-                            <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(account)}>
-                              Modifier
-                            </Button>
-                            <ActiveToggle account={account} />
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable<ManagedUser>
+              caption="Comptes"
+              rows={query.data.results}
+              rowKey={(account) => account.id}
+              columns={[
+                {
+                  key: "user",
+                  header: "Utilisateur",
+                  primary: true,
+                  cell: (account) => (
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar first={account.first_name} last={account.last_name} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {account.first_name} {account.last_name}
+                        </p>
+                        <p className="truncate text-sm text-ink-muted">{account.email}</p>
+                      </div>
+                    </div>
+                  ),
+                },
+                { key: "role", header: "Rôle", cell: (account) => ROLE_SHORT[account.role] },
+                ...(actor.role === "super_admin"
+                  ? [{ key: "structure", header: "Structure", hideBelow: "lg" as const, cell: (account: ManagedUser) => structureName(account.structure_id) }]
+                  : []),
+                {
+                  key: "login",
+                  header: "Dernière connexion",
+                  hideBelow: "xl",
+                  cell: (account) => (
+                    <span className="whitespace-nowrap" title={account.last_login ? formatDate(account.last_login) : undefined}>
+                      {account.last_login ? formatRelative(account.last_login) : "Jamais"}
+                    </span>
+                  ),
+                },
+                {
+                  key: "state",
+                  header: "État",
+                  cell: (account) => (
+                    <span className="inline-flex flex-wrap justify-end gap-1 md:justify-start">
+                      {account.is_active ? <Badge tone="success">Actif</Badge> : <Badge tone="muted">Désactivé</Badge>}
+                      {account.is_locked && <Badge tone="danger">Verrouillé</Badge>}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  actions: true,
+                  align: "right",
+                  isEmpty: (account) => account.role === "super_admin" || account.id === actor.id,
+                  cell: (account) =>
+                    account.role !== "super_admin" &&
+                    account.id !== actor.id && (
+                      <div className="ui-table-actions">
+                        <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(account)}>
+                          Modifier
+                        </Button>
+                        <ActiveToggle account={account} />
+                      </div>
+                    ),
+                },
+              ]}
+            />
             <Pagination page={page} count={query.data.count} pageSize={25} hasNext={Boolean(query.data.next)} hasPrevious={Boolean(query.data.previous)} onChange={setPage} />
           </>
         )}

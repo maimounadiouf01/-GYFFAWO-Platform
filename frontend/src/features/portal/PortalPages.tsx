@@ -9,7 +9,7 @@ import { api } from "../../api/endpoints";
 import { useAction, useQuery } from "../../api/hooks";
 import type { PortalProfile, PortalRecord, SelfReportCategory } from "../../api/types";
 import { useAuth, useUser } from "../../auth/AuthContext";
-import { Badge, Button, ButtonLink, Card, CardHeader, DescriptionList, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, Notice, PageHeader, SelectField, Skeleton, StatCard, Tabs, TextArea, TextField, useToast } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, CardHeader, DescriptionList, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, Notice, PageHeader, SelectField, Skeleton, Tabs, TextArea, TextField, useToast } from "../../components/ui";
 import { formatDate, formatDateLong, formatDateTime, formatRelative, formatSize, formatTime, gestationalAge, lmpFromDueDate } from "../../lib/format";
 import { newId } from "../../lib/id";
 import { APPOINTMENT_STATUS, CONSULTATION_KIND_LABELS, DOCUMENT_CATEGORY_LABELS, SELF_REPORT_LABELS, TIMELINE_LABELS, optionsOf } from "../../lib/labels";
@@ -35,7 +35,7 @@ function LinkAccount() {
   return (
     <Card className="mx-auto max-w-xl">
       <CardHeader title="Relier votre compte à votre dossier" icon="link" />
-      <p className="text-[14px] text-ink-soft">
+      <p className="text-base text-ink-soft">
         Demandez à votre sage-femme ou infirmier·ère un code de liaison. Il est valable peu de temps et ne sert qu'une fois.
       </p>
       <form onSubmit={submit} noValidate className="mt-5 space-y-4">
@@ -62,13 +62,13 @@ function PregnancyCard({ pregnancy }: { pregnancy: PortalRecord["pregnancies"][n
     <Card>
       <CardHeader title="Suivi de grossesse" icon="baby" />
       {!pregnancy ? (
-        <p className="text-[13.5px] text-ink-muted">Aucune grossesse en cours enregistrée par votre équipe soignante.</p>
+        <p className="text-base text-ink-muted">Aucune grossesse en cours enregistrée par votre équipe soignante.</p>
       ) : (
         <div className="space-y-3">
-          <p className="text-[15px]">
+          <p className="text-md">
             {progress ? (
               <>
-                <strong className="text-[22px] font-semibold tabular">
+                <strong className="text-xl font-semibold tabular">
                   {progress.weeks} SA{progress.days ? ` + ${progress.days} j` : ""}
                 </strong>{" "}
                 <span className="text-ink-muted">(semaines d'aménorrhée)</span>
@@ -82,7 +82,7 @@ function PregnancyCard({ pregnancy }: { pregnancy: PortalRecord["pregnancies"][n
               <div className="h-full rounded-full bg-accent-500" style={{ width: `${progress.percent}%` }} />
             </div>
           )}
-          <p className="text-[13.5px] text-ink-soft">
+          <p className="text-base text-ink-soft">
             {pregnancy.estimated_due_date ? `Terme prévu le ${formatDateLong(pregnancy.estimated_due_date)}.` : "Terme non encore renseigné par votre équipe."}
           </p>
         </div>
@@ -110,7 +110,6 @@ export function PatientHome() {
 
   const data = record.data;
   const pregnancy = data?.pregnancies.find((item) => item.state === "ongoing");
-  const progress = pregnancyProgress(pregnancy?.estimated_due_date);
   const upcoming = (appointments.data?.results ?? [])
     .filter((item) => item.status === "confirmed" || item.status === "requested")
     .sort((a, b) => (a.scheduled_start ?? a.requested_start).localeCompare(b.scheduled_start ?? b.requested_start));
@@ -142,38 +141,84 @@ export function PatientHome() {
         messages envoyés depuis votre espace ne sont pas lus en continu.
       </Notice>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Prochain rendez-vous"
-          value={confirmed ? formatDateTime(confirmed.scheduled_start ?? confirmed.requested_start) : appointments.data ? "Aucun confirmé" : "—"}
-          hint={confirmed?.reason || (pendingRequests ? `${pendingRequests} demande(s) en attente de réponse` : undefined)}
-          icon="calendar"
-          to="/rendez-vous"
-        />
-        <StatCard
-          label="Grossesse"
-          value={progress ? `${progress.weeks} SA` : pregnancy ? "En cours" : data ? "Aucune en cours" : "—"}
-          hint={pregnancy?.estimated_due_date ? `Terme prévu le ${formatDate(pregnancy.estimated_due_date)}` : undefined}
-          icon="baby"
-          tone="accent"
-          to="/mon-dossier?section=grossesse"
-        />
-        <StatCard
-          label="Traitements en cours"
-          value={data ? activePrescriptions.length : "—"}
-          hint={data ? `${data.instructions.length} consigne(s) de votre équipe` : undefined}
-          icon="pill"
-          tone="info"
-          to="/mon-dossier?section=traitements"
-        />
-        <StatCard
-          label="Notifications"
-          value={notifications.data ? unreadNotifications : "—"}
-          hint={reports.data ? `${unreadReports} message(s) pas encore lu(s) par l'équipe` : undefined}
-          icon="bell"
-          tone={unreadNotifications ? "warning" : "success"}
-          to="/notifications"
-        />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader
+            title="Prochain rendez-vous"
+            icon="calendar"
+            actions={
+              <ButtonLink to="/rendez-vous" size="sm" variant="ghost" iconRight="arrowRight">
+                Mes rendez-vous
+              </ButtonLink>
+            }
+          />
+          {appointments.error ? (
+            <ErrorState error={appointments.error} onRetry={appointments.reload} />
+          ) : !appointments.data ? (
+            <Skeleton />
+          ) : !confirmed && upcoming.length === 0 ? (
+            <EmptyState
+              compact
+              icon="calendar"
+              title="Aucun rendez-vous à venir"
+              action={
+                <ButtonLink to="/rendez-vous" size="sm" variant="primary">
+                  Demander un rendez-vous
+                </ButtonLink>
+              }
+            />
+          ) : (
+            <div className="space-y-4">
+              {confirmed ? (
+                <div className="flex flex-wrap items-center gap-4 rounded-[var(--radius-card)] bg-brand-50 p-4">
+                  <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[10px] bg-surface text-brand-800 shadow-[var(--shadow-card)]">
+                    <span className="text-2xs font-semibold uppercase">
+                      {new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(new Date(confirmed.scheduled_start ?? confirmed.requested_start))}
+                    </span>
+                    <span className="text-xl leading-none font-semibold tabular">{new Date(confirmed.scheduled_start ?? confirmed.requested_start).getDate()}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-md font-semibold text-brand-900">{formatDateLong(confirmed.scheduled_start ?? confirmed.requested_start)} à {formatTime(confirmed.scheduled_start ?? confirmed.requested_start)}</span>
+                    <span className="block text-sm text-brand-800/80">
+                      {confirmed.structure_name}
+                      {confirmed.reason ? ` · ${confirmed.reason}` : ""}
+                    </span>
+                  </span>
+                  <Badge tone="success">Confirmé</Badge>
+                </div>
+              ) : (
+                <p className="text-base text-ink-muted">Aucun rendez-vous confirmé pour le moment.</p>
+              )}
+              {upcoming.filter((item) => item !== confirmed).length > 0 && (
+                <ul className="-my-1 divide-y divide-line">
+                  {upcoming
+                    .filter((item) => item !== confirmed)
+                    .slice(0, 3)
+                    .map((item) => (
+                      <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                        <span className="min-w-0">
+                          <span className="ui-row-title">{formatDateTime(item.scheduled_start ?? item.requested_start)}</span>
+                          <span className="ui-row-meta">
+                            {item.structure_name}
+                            {item.reason ? ` · ${item.reason}` : ""}
+                          </span>
+                        </span>
+                        <Badge tone={APPOINTMENT_STATUS[item.status].tone}>{APPOINTMENT_STATUS[item.status].label}</Badge>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              {pendingRequests > 0 && <p className="text-sm text-ink-muted">{pendingRequests} demande(s) en attente de réponse de votre équipe.</p>}
+            </div>
+          )}
+        </Card>
+        {record.error ? null : !data ? (
+          <Card>
+            <Skeleton lines={4} />
+          </Card>
+        ) : (
+          <PregnancyCard pregnancy={pregnancy} />
+        )}
       </div>
 
       {record.error ? (
@@ -184,38 +229,7 @@ export function PatientHome() {
         </Card>
       ) : (
         <div className="grid gap-6 xl:grid-cols-3">
-          <div className="space-y-6 xl:col-span-2">
-            <Card>
-              <CardHeader
-                title="Mes rendez-vous"
-                subtitle="Rendez-vous confirmés et demandes en attente de réponse"
-                icon="calendar"
-                actions={<ButtonLink to="/rendez-vous" size="sm" variant="ghost" iconRight="arrowRight">Tous</ButtonLink>}
-              />
-              {appointments.error ? (
-                <ErrorState error={appointments.error} onRetry={appointments.reload} />
-              ) : !appointments.data ? (
-                <Skeleton />
-              ) : upcoming.length === 0 ? (
-                <EmptyState compact icon="calendar" title="Aucun rendez-vous à venir" action={<ButtonLink to="/rendez-vous" size="sm" variant="primary">Demander un rendez-vous</ButtonLink>} />
-              ) : (
-                <ul className="divide-y divide-line">
-                  {upcoming.slice(0, 4).map((item) => (
-                    <li key={item.id} className="flex items-center justify-between gap-3 py-3">
-                      <span className="min-w-0">
-                        <span className="block font-medium">{formatDateTime(item.scheduled_start ?? item.requested_start)}</span>
-                        <span className="block truncate text-[12.5px] text-ink-muted">
-                          {item.structure_name}
-                          {item.reason ? ` · ${item.reason}` : ""}
-                        </span>
-                      </span>
-                      <Badge tone={APPOINTMENT_STATUS[item.status].tone}>{APPOINTMENT_STATUS[item.status].label}</Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
+          <div className="min-w-0 space-y-6 xl:col-span-2">
             <Card>
               <CardHeader
                 title="Mes dernières consultations"
@@ -232,8 +246,8 @@ export function PatientHome() {
                       <p className="font-semibold">
                         {CONSULTATION_KIND_LABELS[item.kind]} · {formatDateLong(item.occurred_at)}
                       </p>
-                      <p className="text-[12.5px] text-ink-muted">{item.structure_name}</p>
-                      {item.patient_summary && <p className="mt-1 line-clamp-3 whitespace-pre-line text-[14px]">{item.patient_summary}</p>}
+                      <p className="text-sm text-ink-muted">{item.structure_name}</p>
+                      {item.patient_summary && <p className="mt-1 line-clamp-3 whitespace-pre-line text-base">{item.patient_summary}</p>}
                     </li>
                   ))}
                 </ul>
@@ -243,14 +257,14 @@ export function PatientHome() {
             <Card>
               <CardHeader title="Recommandations de votre équipe" subtitle="Consignes partagées par les professionnels qui vous suivent" icon="info" />
               {data.instructions.length === 0 ? (
-                <p className="text-[13.5px] text-ink-muted">Aucune consigne partagée pour le moment.</p>
+                <p className="text-base text-ink-muted">Aucune consigne partagée pour le moment.</p>
               ) : (
                 <ul className="ui-list">
                   {data.instructions.slice(0, 4).map((item) => (
                     <li key={item.id}>
                       <p className="font-semibold">{item.title}</p>
-                      <p className="whitespace-pre-line text-[14px]">{item.content}</p>
-                      <p className="text-[12px] text-ink-muted">Transmise le {formatDate(item.created_at)}</p>
+                      <p className="whitespace-pre-line text-base">{item.content}</p>
+                      <p className="text-xs text-ink-muted">Transmise le {formatDate(item.created_at)}</p>
                     </li>
                   ))}
                 </ul>
@@ -258,20 +272,23 @@ export function PatientHome() {
             </Card>
           </div>
 
-          <div className="space-y-6">
-            <PregnancyCard pregnancy={pregnancy} />
+          <div className="min-w-0 space-y-6">
 
             <Card>
-              <CardHeader title="Traitements en cours" icon="pill" />
+              <CardHeader
+                title="Traitements en cours"
+                icon="pill"
+                actions={<ButtonLink to="/mon-dossier?section=traitements" size="sm" variant="ghost" iconRight="arrowRight">Détail</ButtonLink>}
+              />
               {activePrescriptions.length === 0 ? (
-                <p className="text-[13.5px] text-ink-muted">Aucun traitement partagé en cours.</p>
+                <p className="text-base text-ink-muted">Aucun traitement partagé en cours.</p>
               ) : (
                 <ul className="ui-list">
                   {activePrescriptions.map((item) => (
                     <li key={item.id}>
                       <p className="font-semibold">{item.medication}</p>
-                      <p className="text-[13.5px]">{[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}</p>
-                      {item.instructions && <p className="text-[13px] text-ink-soft">{item.instructions}</p>}
+                      <p className="text-base">{[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}</p>
+                      {item.instructions && <p className="text-sm text-ink-soft">{item.instructions}</p>}
                     </li>
                   ))}
                 </ul>
@@ -281,6 +298,7 @@ export function PatientHome() {
             <Card>
               <CardHeader
                 title="Notifications récentes"
+                subtitle={notifications.data ? (unreadNotifications ? `${unreadNotifications} non lue(s)` : "Tout est lu") : undefined}
                 icon="bell"
                 actions={<ButtonLink to="/notifications" size="sm" variant="ghost" iconRight="arrowRight">Toutes</ButtonLink>}
               />
@@ -289,13 +307,13 @@ export function PatientHome() {
               ) : !notifications.data ? (
                 <Skeleton lines={2} />
               ) : notifications.data.results.length === 0 ? (
-                <p className="text-[13.5px] text-ink-muted">Aucune notification.</p>
+                <p className="text-base text-ink-muted">Aucune notification.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {notifications.data.results.map((item) => (
                     <li key={item.id} className="py-2.5">
-                      <p className={`text-[14px] ${item.is_read ? "" : "font-semibold"}`}>{item.title}</p>
-                      <p className="text-[12.5px] text-ink-muted">{formatRelative(item.created_at)}</p>
+                      <p className={`text-base ${item.is_read ? "" : "font-semibold"}`}>{item.title}</p>
+                      <p className="text-sm text-ink-muted">{formatRelative(item.created_at)}</p>
                     </li>
                   ))}
                 </ul>
@@ -305,6 +323,7 @@ export function PatientHome() {
             <Card>
               <CardHeader
                 title="Mes messages à l'équipe"
+                subtitle={reports.data ? (unreadReports ? `${unreadReports} pas encore lu(s) par l'équipe` : "Tous lus par l'équipe") : undefined}
                 icon="message"
                 actions={<ButtonLink to="/mes-messages" size="sm" variant="ghost" iconRight="arrowRight">Ouvrir</ButtonLink>}
               />
@@ -313,16 +332,16 @@ export function PatientHome() {
               ) : !reports.data ? (
                 <Skeleton lines={2} />
               ) : reports.data.length === 0 ? (
-                <p className="text-[13.5px] text-ink-muted">Vous n'avez encore rien transmis à votre équipe.</p>
+                <p className="text-base text-ink-muted">Vous n'avez encore rien transmis à votre équipe.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {reports.data.slice(0, 3).map((report) => (
                     <li key={report.id} className="flex items-start justify-between gap-3 py-2.5">
                       <span className="min-w-0">
-                        <span className="block text-[12.5px] font-semibold text-ink-muted">
+                        <span className="block text-sm font-semibold text-ink-muted">
                           {SELF_REPORT_LABELS[report.category]} · {formatRelative(report.created_at)}
                         </span>
-                        <span className="line-clamp-2 text-[14px]">{report.content}</span>
+                        <span className="line-clamp-2 text-base">{report.content}</span>
                       </span>
                       {report.reviewed_at ? <Badge tone="success">Lu</Badge> : <Badge tone="neutral">Non lu</Badge>}
                     </li>
@@ -445,7 +464,7 @@ export function MyRecordPage() {
                     { label: "Structure de suivi", value: data.profile.structure_name },
                   ]}
                 />
-                <p className="mt-4 text-[12.5px] text-ink-muted">Une erreur sur votre identité ? Signalez-la à votre équipe soignante, qui seule peut la corriger.</p>
+                <p className="mt-4 text-sm text-ink-muted">Une erreur sur votre identité ? Signalez-la à votre équipe soignante, qui seule peut la corriger.</p>
               </Card>
               <Card>
                 <CardHeader title="Coordonnées" icon="phone" actions={<ProfileEditor profile={data.profile} />} />
@@ -473,9 +492,9 @@ export function MyRecordPage() {
               <Card>
                 <CardHeader title="Grossesses précédentes" icon="history" />
                 {ended.length === 0 ? (
-                  <p className="text-[13.5px] text-ink-muted">Aucune grossesse précédente enregistrée.</p>
+                  <p className="text-base text-ink-muted">Aucune grossesse précédente enregistrée.</p>
                 ) : (
-                  <p className="text-[14px]">{ended.length} grossesse(s) précédente(s) enregistrée(s) dans votre dossier.</p>
+                  <p className="text-base">{ended.length} grossesse(s) précédente(s) enregistrée(s) dans votre dossier.</p>
                 )}
               </Card>
             </div>
@@ -493,11 +512,11 @@ export function MyRecordPage() {
                       <p className="font-semibold">
                         {CONSULTATION_KIND_LABELS[item.kind]} · {formatDateLong(item.occurred_at)}
                       </p>
-                      <p className="text-[12.5px] text-ink-muted">{item.structure_name}</p>
+                      <p className="text-sm text-ink-muted">{item.structure_name}</p>
                       {item.patient_summary ? (
-                        <p className="mt-1 whitespace-pre-line text-[14px]">{item.patient_summary}</p>
+                        <p className="mt-1 whitespace-pre-line text-base">{item.patient_summary}</p>
                       ) : (
-                        <p className="mt-1 text-[13px] text-ink-muted">Pas de synthèse rédigée pour cette consultation.</p>
+                        <p className="mt-1 text-sm text-ink-muted">Pas de synthèse rédigée pour cette consultation.</p>
                       )}
                     </li>
                   ))}
@@ -511,7 +530,7 @@ export function MyRecordPage() {
               <Card>
                 <CardHeader title="Prescriptions" icon="pill" />
                 {data.prescriptions.length === 0 ? (
-                  <p className="text-[13.5px] text-ink-muted">Aucune prescription partagée.</p>
+                  <p className="text-base text-ink-muted">Aucune prescription partagée.</p>
                 ) : (
                   <ul className="ui-list">
                     {data.prescriptions.map((item) => (
@@ -520,9 +539,9 @@ export function MyRecordPage() {
                           {item.medication}
                           {item.stopped_at ? <Badge tone="muted">Arrêtée le {formatDate(item.stopped_at)}</Badge> : <Badge tone="success">En cours</Badge>}
                         </p>
-                        <p className="text-[13.5px]">{[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}</p>
-                        {item.instructions && <p className="text-[13px] text-ink-soft">{item.instructions}</p>}
-                        <p className="text-[12px] text-ink-muted">Prescrite le {formatDate(item.created_at)}</p>
+                        <p className="text-base">{[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}</p>
+                        {item.instructions && <p className="text-sm text-ink-soft">{item.instructions}</p>}
+                        <p className="text-xs text-ink-muted">Prescrite le {formatDate(item.created_at)}</p>
                       </li>
                     ))}
                   </ul>
@@ -531,14 +550,14 @@ export function MyRecordPage() {
               <Card>
                 <CardHeader title="Consignes" icon="info" />
                 {data.instructions.length === 0 ? (
-                  <p className="text-[13.5px] text-ink-muted">Aucune consigne.</p>
+                  <p className="text-base text-ink-muted">Aucune consigne.</p>
                 ) : (
                   <ul className="ui-list">
                     {data.instructions.map((item) => (
                       <li key={item.id}>
                         <p className="font-semibold">{item.title}</p>
-                        <p className="whitespace-pre-line text-[14px]">{item.content}</p>
-                        <p className="text-[12px] text-ink-muted">{formatDate(item.created_at)}</p>
+                        <p className="whitespace-pre-line text-base">{item.content}</p>
+                        <p className="text-xs text-ink-muted">{formatDate(item.created_at)}</p>
                       </li>
                     ))}
                   </ul>
@@ -555,15 +574,15 @@ export function MyRecordPage() {
               ) : !timeline.data ? (
                 <Skeleton />
               ) : timeline.data.results.length === 0 ? (
-                <p className="text-[13.5px] text-ink-muted">Aucun événement.</p>
+                <p className="text-base text-ink-muted">Aucun événement.</p>
               ) : (
                 <ol className="ui-timeline">
                   {timeline.data.results.map((event) => (
                     <li key={`${event.type}-${event.id}`}>
-                      <p className="text-[14px]">
+                      <p className="text-base">
                         <span className="font-semibold">{TIMELINE_LABELS[event.type] ?? event.type}</span> · {event.title}
                       </p>
-                      <p className="text-[12.5px] text-ink-muted">
+                      <p className="text-sm text-ink-muted">
                         {formatDateLong(event.occurred_at)} · {formatTime(event.occurred_at)}
                       </p>
                     </li>
@@ -621,7 +640,7 @@ export function MyDocumentsPage() {
                   <p className="font-semibold">
                     {doc.title} <Badge tone="neutral">{DOCUMENT_CATEGORY_LABELS[doc.category]}</Badge> {doc.origin === "patient" && <Badge tone="accent">Déposé par moi</Badge>}
                   </p>
-                  <p className="text-[12.5px] text-ink-muted">
+                  <p className="text-sm text-ink-muted">
                     {formatDateTime(doc.created_at)} · {formatSize(doc.size_bytes)}
                   </p>
                 </div>
@@ -705,22 +724,22 @@ export function MyMessagesPage() {
         ) : !reports.data ? (
           <Skeleton />
         ) : reports.data.length === 0 ? (
-          <p className="text-[13.5px] text-ink-muted">Aucun message envoyé.</p>
+          <p className="text-base text-ink-muted">Aucun message envoyé.</p>
         ) : (
           <ul className="ui-list">
             {reports.data.map((report) => (
               <li key={report.id}>
-                <p className="text-[12.5px] font-semibold text-ink-muted">
+                <p className="text-sm font-semibold text-ink-muted">
                   {SELF_REPORT_LABELS[report.category]} · {formatRelative(report.created_at)}{" "}
                   {report.reviewed_at ? <Badge tone="success">Lu par l'équipe</Badge> : <Badge tone="neutral">Non lu</Badge>}
                 </p>
-                <p className="mt-1 whitespace-pre-line text-[14px]">{report.content}</p>
+                <p className="mt-1 whitespace-pre-line text-base">{report.content}</p>
               </li>
             ))}
           </ul>
         )}
       </Card>
-      <p className="text-[12.5px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Pour un rendez-vous, utilisez la page <Link to="/rendez-vous" className="font-semibold text-brand-700 hover:underline">Rendez-vous</Link>.
       </p>
     </div>

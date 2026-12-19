@@ -4,7 +4,7 @@ import { api } from "../../api/endpoints";
 import { useAction, useQuery } from "../../api/hooks";
 import type { Structure, StructureKind } from "../../api/types";
 import { useUser } from "../../auth/AuthContext";
-import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, PageHeader, Pagination, SelectField, Skeleton, TextField, useToast } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, DataTable, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, PageHeader, Pagination, SelectField, Skeleton, TextField, useToast } from "../../components/ui";
 import { formatDate } from "../../lib/format";
 import { STRUCTURE_KIND_LABELS, optionsOf } from "../../lib/labels";
 import { invalidateStructures } from "../shared/lookups";
@@ -63,6 +63,8 @@ export function StructuresPage() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Structure | "new" | null>(null);
   const query = useQuery(() => api.structures.list({ page }), [page], { tags: ["structures"] });
+  // Tri proposé uniquement quand toutes les structures tiennent sur une page (l'API ne trie pas).
+  const allLoaded = page === 1 && !query.data?.next;
   return (
     <div className="space-y-5">
       <PageHeader
@@ -78,7 +80,9 @@ export function StructuresPage() {
       />
       <Card padded={false}>
         {query.error ? (
-          <ErrorState error={query.error} onRetry={query.reload} />
+          <div className="p-4 sm:p-5">
+            <ErrorState error={query.error} onRetry={query.reload} />
+          </div>
         ) : !query.data ? (
           <div className="p-5">
             <Skeleton lines={5} />
@@ -87,40 +91,56 @@ export function StructuresPage() {
           <EmptyState icon="building" title="Aucune structure" />
         ) : (
           <>
-            <div className="ui-table-wrap">
-              <table className="ui-table">
-                <thead>
-                  <tr>
-                    <th>Nom</th>
-                    <th>Type</th>
-                    <th>Région / district</th>
-                    <th>Créée le</th>
-                    <th>État</th>
-                    {superAdmin && <th className="text-right">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {query.data.results.map((structure) => (
-                    <tr key={structure.id}>
-                      <td className="font-semibold">
-                        {structure.name} {structure.id === user.structure_id && <Badge tone="brand">Ma structure</Badge>}
-                      </td>
-                      <td>{STRUCTURE_KIND_LABELS[structure.kind]}</td>
-                      <td>{[structure.region, structure.district].filter(Boolean).join(" · ") || "—"}</td>
-                      <td>{formatDate(structure.created_at)}</td>
-                      <td>{structure.is_active ? <Badge tone="success">Active</Badge> : <Badge tone="muted">Inactive</Badge>}</td>
-                      {superAdmin && (
-                        <td className="text-right">
+            <DataTable<Structure>
+              caption="Structures de santé"
+              rows={query.data.results}
+              rowKey={(structure) => structure.id}
+              initialSort={allLoaded ? { key: "name", direction: "asc" } : undefined}
+              columns={[
+                {
+                  key: "name",
+                  header: "Nom",
+                  primary: true,
+                  sortValue: allLoaded ? (structure) => structure.name : undefined,
+                  cell: (structure) => (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{structure.name}</span>
+                      {structure.id === user.structure_id && <Badge tone="brand">Ma structure</Badge>}
+                    </span>
+                  ),
+                },
+                { key: "kind", header: "Type", sortValue: allLoaded ? (structure) => STRUCTURE_KIND_LABELS[structure.kind] : undefined, cell: (structure) => STRUCTURE_KIND_LABELS[structure.kind] },
+                {
+                  key: "place",
+                  header: "Région / district",
+                  sortValue: allLoaded ? (structure) => [structure.region, structure.district].join(" ") : undefined,
+                  cell: (structure) => [structure.region, structure.district].filter(Boolean).join(" · ") || "—",
+                },
+                {
+                  key: "created",
+                  header: "Créée le",
+                  hideBelow: "lg",
+                  sortValue: allLoaded ? (structure) => structure.created_at : undefined,
+                  cell: (structure) => <span className="whitespace-nowrap">{formatDate(structure.created_at)}</span>,
+                },
+                { key: "state", header: "État", cell: (structure) => (structure.is_active ? <Badge tone="success">Active</Badge> : <Badge tone="muted">Inactive</Badge>) },
+                ...(superAdmin
+                  ? [
+                      {
+                        key: "actions",
+                        header: "Actions",
+                        actions: true,
+                        align: "right" as const,
+                        cell: (structure: Structure) => (
                           <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(structure)}>
                             Modifier
                           </Button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
             <Pagination page={page} count={query.data.count} pageSize={25} hasNext={Boolean(query.data.next)} hasPrevious={Boolean(query.data.previous)} onChange={setPage} />
           </>
         )}

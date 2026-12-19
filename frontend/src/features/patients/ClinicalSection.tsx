@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import type { Page, Revision, SyncEntity } from "../../api/types";
 import type { IconName } from "../../components/Icon";
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Notice, Skeleton } from "../../components/ui";
+import { Badge, Button, Card, CardHeader, DataTable, EmptyState, ErrorState, IconButton, Notice, Skeleton, type Column } from "../../components/ui";
 import { formatDate, formatRelative } from "../../lib/format";
 import { useCachedQuery } from "../../offline/OfflineContext";
 import { ClinicalFormModal, type FieldSpec } from "./ClinicalForm";
@@ -50,6 +50,7 @@ export function ClinicalSection<T extends Entry>({
   addLabel = "Ajouter",
   formNote,
   maxActive,
+  columns,
 }: {
   sectionKey: string;
   title: string;
@@ -71,6 +72,8 @@ export function ClinicalSection<T extends Entry>({
   formNote?: ReactNode;
   /** Nombre maximal d'entrées actives (ex. un seul profil médical par patiente). */
   maxActive?: number;
+  /** Présentation en tableau (historiques comparables ligne à ligne) ; sinon liste détaillée. */
+  columns?: Column<T>[];
 }) {
   const query = useSectionQuery<T>(sectionKey, patientId, resource.list);
   const [editing, setEditing] = useState<T | "new" | null>(null);
@@ -107,6 +110,53 @@ export function ClinicalSection<T extends Entry>({
         <Skeleton />
       ) : visible.length === 0 ? (
         <EmptyState compact icon={icon} title={emptyText} />
+      ) : columns ? (
+        <DataTable<T>
+          caption={title}
+          rows={visible}
+          rowKey={(item) => item.id}
+          rowClassName={(item) => (item.status === "entered_in_error" ? "ui-voided" : undefined)}
+          columns={[
+            ...columns.map((column) =>
+              column.primary
+                ? {
+                    ...column,
+                    cell: (item: T) => (
+                      <>
+                        {column.cell(item)}
+                        {item.status === "entered_in_error" && (
+                          <span className="mt-1 block text-xs text-danger-600">
+                            <Badge tone="muted">Saisie erronée</Badge> {item.void_reason}
+                          </span>
+                        )}
+                      </>
+                    ),
+                  }
+                : column,
+            ),
+            {
+              key: "actions",
+              header: "Actions",
+              actions: true,
+              align: "right" as const,
+              cell: (item: T) => {
+                const isVoid = item.status === "entered_in_error";
+                return (
+                  <div className="ui-table-actions flex-nowrap">
+                    {!isVoid && renderActions?.(item)}
+                    {canWrite && !isVoid && isEditable(item) && (
+                      <IconButton icon="edit" label="Modifier" onClick={() => setEditing(item)} />
+                    )}
+                    <HistoryButton load={() => resource.history(item.id)} title={entryLabel} />
+                    {canWrite && !isVoid && (
+                      <VoidButton what={what} invalidates={[...tags, `record:${patientId}`]} onVoid={(reason) => resource.void(item.id, reason)} />
+                    )}
+                  </div>
+                );
+              },
+            },
+          ]}
+        />
       ) : (
         <ul className="ui-list">
           {visible.map((item) => {
@@ -117,7 +167,7 @@ export function ClinicalSection<T extends Entry>({
                   <div className="min-w-0 flex-1">
                     {renderItem(item)}
                     {isVoid && (
-                      <p className="mt-1 text-[12.5px] text-danger-600">
+                      <p className="mt-1 text-sm text-danger-600">
                         <Badge tone="muted">Saisie erronée</Badge> {item.void_reason}
                       </p>
                     )}
@@ -141,7 +191,7 @@ export function ClinicalSection<T extends Entry>({
         </ul>
       )}
       {voided.length > 0 && (
-        <button type="button" className="mt-3 text-[13px] font-semibold text-ink-muted hover:text-ink" onClick={() => setShowVoided((value) => !value)}>
+        <button type="button" className="mt-3 text-sm font-semibold text-ink-muted hover:text-ink" onClick={() => setShowVoided((value) => !value)}>
           {showVoided ? "Masquer" : "Afficher"} les saisies annulées ({voided.length})
         </button>
       )}

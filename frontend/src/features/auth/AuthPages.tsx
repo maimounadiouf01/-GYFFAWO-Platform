@@ -22,10 +22,10 @@ function AuthLayout({ children, aside }: { children: ReactNode; aside: ReactNode
         />
         <div className="relative flex items-center gap-3">
           <span className="app-brand-mark">G</span>
-          <span className="text-[15px] font-bold tracking-wide">GYFFAWO</span>
+          <span className="text-md font-bold tracking-wide">GYFFAWO</span>
         </div>
         <div className="relative max-w-md">{aside}</div>
-        <p className="relative text-[12.5px] text-white/50">
+        <p className="relative text-sm text-white/50">
           Plateforme de santé gynécologique : téléassistance, téléexpertise et suivi des patientes.
         </p>
       </section>
@@ -33,7 +33,7 @@ function AuthLayout({ children, aside }: { children: ReactNode; aside: ReactNode
         <div className="w-full max-w-[420px]">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <span className="app-brand-mark">G</span>
-            <span className="text-[15px] font-bold tracking-wide">GYFFAWO</span>
+            <span className="text-md font-bold tracking-wide">GYFFAWO</span>
           </div>
           {children}
         </div>
@@ -61,16 +61,16 @@ export function LoginPage() {
     <AuthLayout
       aside={
         <>
-          <p className="mb-4 text-[12px] font-semibold tracking-[0.12em] text-brand-200 uppercase">Santé maternelle et gynécologique</p>
-          <h1 className="text-[40px] leading-[1.1] font-bold text-white">
+          <p className="mb-4 text-xs font-semibold tracking-[0.12em] text-brand-200 uppercase">Santé maternelle et gynécologique</p>
+          <h1 className="text-3xl leading-tight font-semibold tracking-[-0.02em] text-white">
             Le bon avis,
             <br />
             au bon moment.
           </h1>
-          <p className="mt-5 text-[15.5px] leading-relaxed text-white/70">
+          <p className="mt-5 text-md leading-relaxed text-white/70">
             Un dossier partagé entre sages-femmes, infirmier·ères et gynécologues, même là où les spécialistes sont loin.
           </p>
-          <ul className="mt-8 space-y-3 text-[14px] text-white/80">
+          <ul className="mt-8 space-y-3 text-base text-white/80">
             {["Dossier de suivi sécurisé et tracé", "Avis spécialisés à distance", "Utilisable avec une connexion instable"].map((item) => (
               <li key={item} className="flex items-center gap-3">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10">
@@ -83,8 +83,8 @@ export function LoginPage() {
         </>
       }
     >
-      <h2 className="text-[26px] font-bold">Connexion</h2>
-      <p className="mt-1.5 text-[14.5px] text-ink-muted">Accédez à votre espace GYFFAWO.</p>
+      <h2 className="text-2xl font-semibold tracking-[-0.02em]">Connexion</h2>
+      <p className="mt-1.5 text-base text-ink-muted">Accédez à votre espace GYFFAWO.</p>
       {notice && (
         <div className="mt-5">
           <Notice tone="info">{notice}</Notice>
@@ -98,13 +98,13 @@ export function LoginPage() {
           Se connecter
         </Button>
       </form>
-      <p className="mt-4 flex items-center gap-2 text-[12.5px] text-ink-muted">
+      <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted">
         <Icon name="shield" size={14} /> Après 5 échecs, le compte est verrouillé 15 minutes.
       </p>
       <div className="mt-8 rounded-[14px] border border-accent-100 bg-accent-50/60 p-4">
-        <p className="text-[12px] font-semibold tracking-wide text-accent-700 uppercase">Espace patiente</p>
-        <p className="mt-1 text-[14px] text-ink-soft">Vous êtes suivie dans une structure partenaire ?</p>
-        <Link to="/inscription" className="mt-2 inline-flex items-center gap-1.5 text-[14px] font-semibold text-accent-700 hover:underline">
+        <p className="text-xs font-semibold tracking-wide text-accent-700 uppercase">Espace patiente</p>
+        <p className="mt-1 text-base text-ink-soft">Vous êtes suivie dans une structure partenaire ?</p>
+        <Link to="/inscription" className="mt-2 inline-flex items-center gap-1.5 text-base font-semibold text-accent-700 hover:underline">
           Créer mon compte patiente <Icon name="arrowRight" size={15} />
         </Link>
       </div>
@@ -134,9 +134,9 @@ export function RegisterPage() {
     <AuthLayout
       aside={
         <>
-          <p className="mb-4 text-[12px] font-semibold tracking-[0.12em] text-accent-100 uppercase">Espace patiente</p>
-          <h1 className="text-[38px] leading-[1.1] font-bold text-white">Votre suivi, à portée de main.</h1>
-          <p className="mt-5 text-[15.5px] leading-relaxed text-white/70">
+          <p className="mb-4 text-xs font-semibold tracking-[0.12em] text-accent-100 uppercase">Espace patiente</p>
+          <h1 className="text-3xl leading-tight font-semibold tracking-[-0.02em] text-white">Votre suivi, à portée de main.</h1>
+          <p className="mt-5 text-md leading-relaxed text-white/70">
             Retrouvez les informations que votre équipe soignante partage avec vous : consignes, prescriptions, documents et
             rendez-vous.
           </p>
@@ -153,8 +153,8 @@ export function RegisterPage() {
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-50 text-success-600">
             <Icon name="check" size={26} />
           </span>
-          <h2 className="mt-5 text-[24px] font-bold">Votre compte est créé</h2>
-          <p className="mt-2 text-[14.5px] text-ink-muted">
+          <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">Votre compte est créé</h2>
+          <p className="mt-2 text-base text-ink-muted">
             Connectez-vous, puis saisissez le code de liaison remis par votre sage-femme ou votre infirmier·ère pour accéder à votre
             dossier.
           </p>
@@ -167,8 +167,8 @@ export function RegisterPage() {
           <Link to="/connexion" className="ui-back-link">
             <Icon name="arrowLeft" size={15} /> Connexion
           </Link>
-          <h2 className="text-[26px] font-bold">Créer mon compte patiente</h2>
-          <p className="mt-1.5 text-[14.5px] text-ink-muted">Les comptes des professionnels sont créés par leur administrateur.</p>
+          <h2 className="text-2xl font-semibold tracking-[-0.02em]">Créer mon compte patiente</h2>
+          <p className="mt-1.5 text-base text-ink-muted">Les comptes des professionnels sont créés par leur administrateur.</p>
           <RegisterForm onSubmit={submit} busy={action.busy} error={action.error} fieldErrors={action.fieldErrors} />
         </>
       )}

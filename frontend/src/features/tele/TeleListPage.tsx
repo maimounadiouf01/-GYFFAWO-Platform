@@ -1,12 +1,13 @@
 /** Demandes de téléexpertise / téléassistance (`/teleexpertise/requests/`). */
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
 import { useQuery } from "../../api/hooks";
-import { isPoolItem, type TeleStatus } from "../../api/types";
+import { isPoolItem, type TeleListItem, type TeleStatus } from "../../api/types";
+import { Icon } from "../../components/Icon";
 import { useUser } from "../../auth/AuthContext";
-import { Badge, ButtonLink, Card, EmptyState, ErrorState, Notice, PageHeader, Pagination, SelectField, Skeleton, Tabs } from "../../components/ui";
-import { formatDateTime, formatRelative, fullName } from "../../lib/format";
+import { Badge, ButtonLink, Card, DataTable, EmptyState, ErrorState, Notice, PageHeader, Pagination, SelectField, Skeleton, Tabs } from "../../components/ui";
+import { formatDate, formatDateTime, formatRelative, fullName } from "../../lib/format";
 import { TELE_MODE_LABELS, TELE_PRIORITY, TELE_STATUS } from "../../lib/labels";
 import { isFieldClinician, isSpecialist } from "../../lib/roles";
 import { usePatients } from "../shared/lookups";
@@ -17,6 +18,8 @@ export function TeleListPage() {
   const [params, setParams] = useSearchParams();
   const scope = specialist ? ((params.get("vue") as "pool" | "mine") ?? "pool") : undefined;
   const [status, setStatus] = useState<TeleStatus | "">("");
+  const navigate = useNavigate();
+  const isPoolScope = specialist && scope === "pool";
   const [page, setPage] = useState(1);
   const query = useQuery(() => api.tele.list({ scope, status: status || undefined, page }), [scope, status, page], { tags: ["tele"] });
   const results = query.data?.results ?? [];
@@ -58,7 +61,7 @@ export function TeleListPage() {
       )}
       <Card padded={false}>
         {!(specialist && scope === "pool") && (
-          <div className="border-b border-line p-4 sm:max-w-xs">
+          <div className="ui-filters">
             <SelectField
               label="Statut"
               value={status}
@@ -81,26 +84,64 @@ export function TeleListPage() {
           <EmptyState icon="stethoscope" title="Aucune demande" />
         ) : (
           <>
-            <ul className="divide-y divide-line">
-              {results.map((item) => (
-                <li key={item.id}>
-                  <Link to={`/teleexpertise/${item.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-surface-soft">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">{item.reason}</span>
-                      <span className="block text-[13px] text-ink-muted">
-                        {TELE_MODE_LABELS[item.mode]} ·{" "}
-                        {isPoolItem(item) ? item.requester_structure_name : fullName(names[item.patient] ?? undefined) || "Patiente"} ·{" "}
-                        {item.submitted_at ? `soumise ${formatRelative(item.submitted_at)}` : `créée le ${formatDateTime((item as { created_at?: string }).created_at)}`}
-                      </span>
+            <DataTable<TeleListItem>
+              caption="Demandes de téléexpertise"
+              rows={results}
+              rowKey={(item) => item.id}
+              onRowClick={(item) => navigate(`/teleexpertise/${item.id}`)}
+              rowLabel={(item) => `Ouvrir la demande : ${item.reason}`}
+              columns={[
+                {
+                  key: "reason",
+                  header: "Demande",
+                  primary: true,
+                  cell: (item) => (
+                    <span className="block min-w-0 md:max-w-[420px]">
+                      <span className="block font-medium text-ink md:truncate">{item.reason}</span>
+                      <span className="block text-xs text-ink-muted">{TELE_MODE_LABELS[item.mode]}</span>
                     </span>
-                    <span className="flex flex-wrap gap-1.5">
-                      {item.priority !== "routine" && <Badge tone={TELE_PRIORITY[item.priority].tone}>{TELE_PRIORITY[item.priority].label}</Badge>}
-                      <Badge tone={TELE_STATUS[item.status].tone}>{TELE_STATUS[item.status].label}</Badge>
+                  ),
+                },
+                {
+                  key: "who",
+                  header: specialist && scope === "pool" ? "Structure" : "Patiente",
+                  label: isPoolScope ? "Structure" : "Patiente / structure",
+                  cell: (item) => (
+                    <span className="block min-w-0 truncate">
+                      {isPoolItem(item) ? item.requester_structure_name : fullName(names[item.patient] ?? undefined) || "Patiente"}
                     </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                  ),
+                },
+                {
+                  key: "date",
+                  header: "Soumise",
+                  hideBelow: "lg",
+                  cell: (item) => (
+                    <span className="whitespace-nowrap" title={item.submitted_at ? formatDateTime(item.submitted_at) : undefined}>
+                      {item.submitted_at ? formatRelative(item.submitted_at) : `Brouillon du ${formatDate((item as { created_at?: string }).created_at)}`}
+                    </span>
+                  ),
+                },
+                {
+                  key: "priority",
+                  header: "Urgence",
+                  cell: (item) => <Badge tone={TELE_PRIORITY[item.priority].tone}>{TELE_PRIORITY[item.priority].label}</Badge>,
+                },
+                { key: "status", header: "Statut", cell: (item) => <Badge tone={TELE_STATUS[item.status].tone}>{TELE_STATUS[item.status].label}</Badge> },
+                {
+                  key: "open",
+                  header: "Ouvrir",
+                  actions: true,
+                  align: "right",
+                  className: "ui-cell-open",
+                  cell: (item) => (
+                    <Link to={`/teleexpertise/${item.id}`} className="ui-icon-btn" aria-label={`Ouvrir la demande : ${item.reason}`}>
+                      <Icon name="chevronRight" size={18} />
+                    </Link>
+                  ),
+                },
+              ]}
+            />
             <Pagination page={page} count={query.data.count} pageSize={25} hasNext={Boolean(query.data.next)} hasPrevious={Boolean(query.data.previous)} onChange={setPage} />
           </>
         )}

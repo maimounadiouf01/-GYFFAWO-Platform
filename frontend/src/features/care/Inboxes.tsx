@@ -50,8 +50,8 @@ export function AlertsInbox() {
                         </Badge>{" "}
                         {alert.title}
                       </p>
-                      {alert.description && <p className="mt-0.5 text-[13.5px] whitespace-pre-line">{alert.description}</p>}
-                      <p className="mt-1 text-[12.5px] text-ink-muted">
+                      {alert.description && <p className="mt-0.5 text-base whitespace-pre-line">{alert.description}</p>}
+                      <p className="mt-1 text-sm text-ink-muted">
                         <Link to={`/patientes/${alert.patient}?onglet=alertes`} className="font-semibold text-brand-700 hover:underline">
                           {fullName(patient ?? undefined) || "Ouvrir le dossier"}
                         </Link>{" "}
@@ -127,13 +127,13 @@ export function SelfReportsInbox() {
               {query.data.results.map((report) => (
                 <li key={report.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12.5px] font-semibold text-ink-muted">
+                    <p className="text-sm font-semibold text-ink-muted">
                       {SELF_REPORT_LABELS[report.category]} · {formatRelative(report.created_at)} ·{" "}
                       <Link to={`/patientes/${report.patient_id}`} className="text-brand-700 hover:underline">
                         {fullName(names[report.patient_id] ?? undefined) || "Dossier"}
                       </Link>
                     </p>
-                    <p className="mt-1 text-[14px] whitespace-pre-line">{report.content}</p>
+                    <p className="mt-1 text-base whitespace-pre-line">{report.content}</p>
                   </div>
                   {report.reviewed_at ? (
                     <Badge tone="success">Lue le {formatDateTime(report.reviewed_at)}</Badge>

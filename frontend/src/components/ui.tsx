@@ -514,6 +514,173 @@ export function FormActions({ children }: { children: ReactNode }) {
 
 // --- Données -------------------------------------------------------------
 
+export interface Column<T> {
+  key: string;
+  header: ReactNode;
+  /** Libellé affiché devant la valeur en présentation carte (mobile). Par défaut : `header` s'il s'agit d'un texte. */
+  label?: string;
+  cell: (row: T) => ReactNode;
+  align?: "left" | "right";
+  /** Colonne principale : affichée en tête de carte sur mobile. */
+  primary?: boolean;
+  /** Colonne d'actions : alignée à droite, en pied de carte sur mobile. */
+  actions?: boolean;
+  /** Masquer la colonne sur écran intermédiaire (768 px → lg ou xl). Toujours visible sur mobile (carte) et grand écran. */
+  hideBelow?: "lg" | "xl";
+  className?: string;
+  /** Tri côté client : à réserver aux listes chargées en entier (pas aux listes paginées par l'API). */
+  sortValue?: (row: T) => string | number | null | undefined;
+  /** Valeur vide : la ligne est omise de la carte mobile. */
+  isEmpty?: (row: T) => boolean;
+  /** Omise en présentation carte (information déjà résumée dans la colonne principale). */
+  hideInCards?: boolean;
+}
+
+/**
+ * Tableau de données du système de design : en-têtes, alignements, colonnes secondaires,
+ * lignes cliquables (accessibles au clavier) et présentation en cartes sous 768 px.
+ */
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  onRowClick,
+  rowLabel,
+  rowClassName,
+  caption,
+  initialSort,
+}: {
+  columns: Column<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  onRowClick?: (row: T) => void;
+  /** Libellé accessible de l'action de ligne (ex. « Ouvrir le dossier de … »). */
+  rowLabel?: (row: T) => string;
+  rowClassName?: (row: T) => string | undefined;
+  caption?: string;
+  initialSort?: { key: string; direction: "asc" | "desc" };
+}) {
+  const [sort, setSort] = useState(initialSort);
+  const sortColumn = sort && columns.find((column) => column.key === sort.key && column.sortValue);
+  const sorted = sortColumn
+    ? [...rows].sort((a, b) => {
+        const left = sortColumn.sortValue!(a) ?? "";
+        const right = sortColumn.sortValue!(b) ?? "";
+        const order = typeof left === "number" && typeof right === "number" ? left - right : String(left).localeCompare(String(right), "fr", { numeric: true });
+        return sort!.direction === "asc" ? order : -order;
+      })
+    : rows;
+  const toggleSort = (key: string) =>
+    setSort((current) => (current?.key === key ? { key, direction: current.direction === "asc" ? "desc" : "asc" } : { key, direction: "asc" }));
+  const colClass = (column: Column<T>) =>
+    cx(column.align === "right" && "text-right", column.hideBelow && `ui-col-${column.hideBelow}`, column.hideInCards && "ui-hide-card", column.className);
+
+  return (
+    <div className="ui-table-wrap ui-rtable-wrap">
+      <table className={cx("ui-table ui-rtable", onRowClick && "ui-table-clickable")}>
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th
+                key={column.key}
+                scope="col"
+                className={colClass(column)}
+                aria-sort={sort?.key === column.key ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
+              >
+                {column.sortValue ? (
+                  <button type="button" className="ui-th-sort" onClick={() => toggleSort(column.key)}>
+                    {column.header}
+                    <Icon
+                      name={sort?.key === column.key && sort.direction === "desc" ? "chevronDown" : "chevronUp"}
+                      size={13}
+                      className={sort?.key === column.key ? "text-brand-600" : "opacity-40"}
+                    />
+                  </button>
+                ) : column.actions ? (
+                  <span className="sr-only">{column.header}</span>
+                ) : (
+                  column.header
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((row) => (
+            <tr
+              key={rowKey(row)}
+              className={rowClassName?.(row)}
+              onClick={
+                onRowClick
+                  ? (event) => {
+                      // Les contrôles internes (liens, boutons) gardent leur propre action.
+                      if ((event.target as HTMLElement).closest("a,button,input,select,textarea,label")) return;
+                      onRowClick(row);
+                    }
+                  : undefined
+              }
+            >
+              {columns.map((column, index) => {
+                const content = column.cell(row);
+                const empty = column.isEmpty?.(row) ?? (content === null || content === undefined || content === "" || content === false);
+                const first = index === 0 && onRowClick;
+                return (
+                  <td
+                    key={column.key}
+                    className={colClass(column)}
+                    data-label={column.label ?? (typeof column.header === "string" ? column.header : undefined)}
+                    data-primary={column.primary || undefined}
+                    data-actions={column.actions || undefined}
+                    data-empty={empty || undefined}
+                  >
+                    {first ? (
+                      <button
+                        type="button"
+                        className="block w-full min-w-0 text-left focus-visible:outline-offset-4"
+                        aria-label={rowLabel?.(row)}
+                        onClick={() => onRowClick(row)}
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      content
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * Barre de filtres d'une liste. Sur mobile, repliée derrière un bouton (avec le nombre de
+ * filtres actifs) pour que les résultats restent visibles ; toujours dépliée dès 640 px.
+ */
+export function FilterBar({ children, active = 0 }: { children: ReactNode; active?: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border-b border-line">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:hidden">
+        <Button size="sm" icon="filter" variant={active ? "subtle" : "secondary"} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          {open ? "Masquer les filtres" : "Filtres"}
+          {active > 0 && !open ? ` (${active})` : ""}
+        </Button>
+      </div>
+      <div className={cx("ui-filters border-b-0", !open && "max-sm:hidden", open && "max-sm:pt-0")}>{children}</div>
+    </div>
+  );
+}
+
+/** Grille d'indicateurs clés : 2 colonnes sur mobile, 4 sur grand écran. */
+export function StatGrid({ children, cols = 4 }: { children: ReactNode; cols?: 2 | 3 | 4 }) {
+  return <div className={cx("ui-stat-grid", cols === 3 && "xl:grid-cols-3", cols === 2 && "xl:grid-cols-2")}>{children}</div>;
+}
+
 export function DescriptionList({
   items,
   cols = 2,

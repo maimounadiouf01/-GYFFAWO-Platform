@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../../api/endpoints";
 import { useQuery } from "../../api/hooks";
 import type { DashboardStats } from "../../api/types";
-import { Card, CardHeader, ErrorState, SelectField, Skeleton, StatCard, TextField } from "../../components/ui";
+import { Card, CardHeader, DataTable, ErrorState, SelectField, Skeleton, StatCard, StatGrid, TextField } from "../../components/ui";
 import { formatDate, todayISO } from "../../lib/format";
 import {
   ALERT_SEVERITY,
@@ -27,7 +27,7 @@ function Breakdown({ title, data, labels }: { title: string; data: Record<string
     .map(([key, value]) => ({ key, label: labels[key] ?? key, value }));
   return (
     <div>
-      <h3 className="mb-3 text-[13px] font-semibold tracking-wide text-ink-muted uppercase">{title}</h3>
+      <h3 className="ui-section-title">{title}</h3>
       <HorizontalBars data={entries} emptyText="Aucune donnée sur la période." />
     </div>
   );
@@ -51,7 +51,7 @@ export function StatsPanel({ allowStructureFilter = false }: { allowStructureFil
   return (
     <div className="space-y-5">
       <Card>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <TextField label="Du" type="date" value={from} max={to} onChange={(event) => event.target.value && setFrom(event.target.value)} />
           <TextField label="Au" type="date" value={to} min={from} max={todayISO()} onChange={(event) => event.target.value && setTo(event.target.value)} />
           {allowStructureFilter && (
@@ -74,7 +74,7 @@ export function StatsPanel({ allowStructureFilter = false }: { allowStructureFil
         </Card>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatGrid>
             <StatCard label="Consultations validées" value={data.consultations.validated} icon="clipboard" />
             <StatCard
               label="Alertes ouvertes"
@@ -95,7 +95,7 @@ export function StatsPanel({ allowStructureFilter = false }: { allowStructureFil
               tone="accent"
             />
             <StatCard label="Orientations décidées" value={data.referrals.total} icon="route" tone="info" />
-          </div>
+          </StatGrid>
           <Card>
             <CardHeader
               title="Répartition de l'activité"
@@ -118,24 +118,16 @@ export function StatsPanel({ allowStructureFilter = false }: { allowStructureFil
           {data.usage.by_user.length > 0 && (
             <Card>
               <CardHeader title="Activité par professionnel" subtitle="Consultations validées sur la période" icon="users" />
-              <div className="ui-table-wrap">
-                <table className="ui-table">
-                  <thead>
-                    <tr>
-                      <th>Professionnel</th>
-                      <th className="text-right">Consultations</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.usage.by_user.map((row) => (
-                      <tr key={row.user_id}>
-                        <td>{row.name || "Compte non identifié"}</td>
-                        <td className="text-right font-semibold tabular">{row.consultations}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Activité par professionnel"
+                rows={data.usage.by_user}
+                rowKey={(row) => row.user_id}
+                initialSort={{ key: "count", direction: "desc" }}
+                columns={[
+                  { key: "name", header: "Professionnel", primary: true, sortValue: (row) => row.name, cell: (row) => <span className="font-medium">{row.name || "Compte non identifié"}</span> },
+                  { key: "count", header: "Consultations", align: "right", sortValue: (row) => row.consultations, cell: (row) => <span className="font-semibold tabular">{row.consultations}</span> },
+                ]}
+              />
             </Card>
           )}
         </>

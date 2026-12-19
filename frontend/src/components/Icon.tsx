@@ -22,6 +22,7 @@ const paths = {
   chevronRight: "m9 18 6-6-6-6",
   chevronLeft: "m15 18-6-6 6-6",
   chevronDown: "m6 9 6 6 6-6",
+  chevronUp: "m18 15-6-6-6 6",
   x: "M18 6 6 18M6 6l12 12",
   check: "M20 6 9 17l-5-5",
   alert: "M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0M12 9v4M12 17h.01",

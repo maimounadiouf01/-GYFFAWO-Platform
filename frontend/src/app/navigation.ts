@@ -36,6 +36,7 @@ export function navigationFor(role: Role): NavSection[] {
           title: "Coordination",
           items: [{ to: "/teleexpertise", label: "Téléexpertise", icon: "stethoscope" }, notifications],
         },
+        { title: "Pilotage", items: [{ to: "/statistiques", label: "Statistiques", icon: "chart" }] },
         { title: "Appareil", items: [{ to: "/hors-ligne", label: "Saisies hors ligne", icon: "wifiOff" }] },
       ];
     case "gynecologue":
@@ -72,6 +73,7 @@ export function navigationFor(role: Role): NavSection[] {
           items: [
             { to: "/utilisateurs", label: "Comptes", icon: "users" },
             { to: "/structures", label: "Ma structure", icon: "building" },
+            { to: "/statistiques", label: "Statistiques", icon: "activity" },
             { to: "/audit", label: "Journal d'audit", icon: "list" },
             notifications,
           ],
@@ -85,6 +87,7 @@ export function navigationFor(role: Role): NavSection[] {
           items: [
             { to: "/structures", label: "Structures", icon: "building" },
             { to: "/utilisateurs", label: "Comptes", icon: "users" },
+            { to: "/statistiques", label: "Statistiques", icon: "activity" },
             { to: "/audit", label: "Journal d'audit", icon: "list" },
           ],
         },

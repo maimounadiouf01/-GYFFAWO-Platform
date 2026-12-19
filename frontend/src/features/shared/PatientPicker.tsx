@@ -44,7 +44,7 @@ export function PatientPicker({
           <Avatar first={value.first_name} last={value.last_name} size="sm" />
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">{fullName(value)}</p>
-            <p className="text-[12.5px] text-ink-muted">Dossier {value.record_number}</p>
+            <p className="text-sm text-ink-muted">Dossier {value.record_number}</p>
           </div>
           <IconButton icon="x" label="Changer de patiente" onClick={() => onChange(null)} />
         </div>
@@ -75,11 +75,11 @@ export function PatientPicker({
           {open && (
             <div id={`${id}-list`} role="listbox" className="app-popover left-0 w-full">
               {results.loading ? (
-                <p className="p-4 text-[13.5px] text-ink-muted">Recherche…</p>
+                <p className="p-4 text-base text-ink-muted">Recherche…</p>
               ) : results.error ? (
-                <p className="p-4 text-[13.5px] text-danger-600">{results.error.message}</p>
+                <p className="p-4 text-base text-danger-600">{results.error.message}</p>
               ) : !results.data?.results.length ? (
-                <p className="p-4 text-[13.5px] text-ink-muted">Aucune patiente trouvée.</p>
+                <p className="p-4 text-base text-ink-muted">Aucune patiente trouvée.</p>
               ) : (
                 <ul className="max-h-72 overflow-y-auto py-1">
                   {results.data.results.map((patient) => (
@@ -94,7 +94,7 @@ export function PatientPicker({
                         <Avatar first={patient.first_name} last={patient.last_name} size="sm" />
                         <span className="min-w-0">
                           <span className="block truncate font-semibold">{fullName(patient)}</span>
-                          <span className="block text-[12.5px] text-ink-muted">
+                          <span className="block text-sm text-ink-muted">
                             {patient.record_number}
                             {patient.locality ? ` · ${patient.locality}` : ""}
                           </span>
@@ -105,7 +105,7 @@ export function PatientPicker({
                 </ul>
               )}
               {results.data && results.data.count > results.data.results.length && (
-                <p className="border-t border-line px-4 py-2 text-[12px] text-ink-muted">
+                <p className="border-t border-line px-4 py-2 text-xs text-ink-muted">
                   {results.data.count} résultats : affinez la recherche.
                 </p>
               )}

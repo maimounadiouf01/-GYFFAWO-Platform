@@ -1,10 +1,12 @@
 /** Liste des patientes du périmètre (`GET /patients/?search=&page=`), recherche côté serveur. */
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
 import { useDebounced } from "../../api/hooks";
 import { useUser } from "../../auth/AuthContext";
-import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Notice, PageHeader, Pagination, SearchInput, Skeleton } from "../../components/ui";
+import type { Patient } from "../../api/types";
+import { Icon } from "../../components/Icon";
+import { Avatar, Badge, Button, Card, DataTable, EmptyState, ErrorState, Notice, PageHeader, Pagination, SearchInput, Skeleton } from "../../components/ui";
 import { ageFrom, formatDate, formatRelative } from "../../lib/format";
 import { canWriteRecords, isSpecialist } from "../../lib/roles";
 import { useCachedQuery } from "../../offline/OfflineContext";
@@ -14,6 +16,7 @@ const PAGE_SIZE = 25;
 
 export function PatientsPage() {
   const user = useUser();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -49,7 +52,7 @@ export function PatientsPage() {
         }
       />
       <Card padded={false}>
-        <div className="border-b border-line p-4">
+        <div className="border-b border-line p-4 sm:px-5">
           <SearchInput
             label="Rechercher une patiente"
             placeholder="Nom, prénom, n° de dossier ou téléphone"
@@ -81,31 +84,65 @@ export function PatientsPage() {
           />
         ) : (
           <>
-            <ul className="divide-y divide-line">
-              {list.data.results.map((patient) => {
-                const age = ageFrom(patient.birth_date);
-                return (
-                  <li key={patient.id}>
-                    <Link to={`/patientes/${patient.id}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-surface-soft">
-                      <Avatar first={patient.first_name} last={patient.last_name} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold">
+            <DataTable<Patient>
+              caption="Patientes"
+              rows={list.data.results}
+              rowKey={(patient) => patient.id}
+              onRowClick={(patient) => navigate(`/patientes/${patient.id}`)}
+              rowLabel={(patient) => `Ouvrir le dossier de ${patient.first_name} ${patient.last_name}`}
+              columns={[
+                {
+                  key: "patient",
+                  header: "Patiente",
+                  primary: true,
+                  cell: (patient) => (
+                    <span className="flex min-w-0 items-center gap-3">
+                      <Avatar first={patient.first_name} last={patient.last_name} size="sm" tone="accent" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-ink">
                           {patient.last_name.toUpperCase()} {patient.first_name}
                         </span>
-                        <span className="block truncate text-[13px] text-ink-muted">
-                          N° {patient.record_number}
-                          {age !== null ? ` · ${age} ans` : ""}
-                          {patient.locality ? ` · ${patient.locality}` : ""}
-                          {patient.phone ? ` · ${patient.phone}` : ""}
-                        </span>
+                        <span className="block text-xs text-ink-muted">N° {patient.record_number}</span>
                       </span>
+                    </span>
+                  ),
+                },
+                {
+                  key: "age",
+                  header: "Âge",
+                  isEmpty: (patient) => ageFrom(patient.birth_date) === null,
+                  cell: (patient) => {
+                    const age = ageFrom(patient.birth_date);
+                    return age !== null ? <span className="whitespace-nowrap tabular">{age} ans</span> : <span className="text-ink-muted">—</span>;
+                  },
+                },
+                { key: "locality", header: "Localité", hideBelow: "lg", isEmpty: (patient) => !patient.locality, cell: (patient) => patient.locality || <span className="text-ink-muted">—</span> },
+                { key: "phone", header: "Téléphone", hideBelow: "xl", isEmpty: (patient) => !patient.phone, cell: (patient) => (patient.phone ? <span className="whitespace-nowrap tabular">{patient.phone}</span> : <span className="text-ink-muted">—</span>) },
+                {
+                  key: "status",
+                  header: "Statut",
+                  isEmpty: (patient) => !patient.has_account && !(user.structure_id && patient.structure_id !== user.structure_id),
+                  cell: (patient) => (
+                    <span className="inline-flex flex-wrap justify-end gap-1 md:justify-start">
                       {patient.has_account && <Badge tone="brand">Espace patiente</Badge>}
                       {user.structure_id && patient.structure_id !== user.structure_id && <Badge tone="accent">Orientée</Badge>}
+                    </span>
+                  ),
+                },
+                {
+                  key: "open",
+                  header: "Ouvrir",
+                  actions: true,
+                  align: "right",
+                  className: "ui-cell-open",
+                  cell: (patient) => (
+                    <Link to={`/patientes/${patient.id}`} className="ui-icon-btn" aria-label={`Ouvrir le dossier de ${patient.first_name} ${patient.last_name}`}>
+                      <Icon name="chevronRight" size={18} />
                     </Link>
-                  </li>
-                );
-              })}
-            </ul>
+                  ),
+                },
+              ]}
+            />
             <Pagination
               page={page}
               count={list.data.count}

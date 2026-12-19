@@ -11,7 +11,7 @@ export function ConnectionBanner() {
   const { online, supported, vaultStatus, pendingCount } = useOffline();
   if (online) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-warning-50 px-4 py-2.5 text-[13.5px] text-warning-600 sm:px-6" role="status">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-warning-50 px-4 py-2.5 text-base text-warning-600 sm:px-6" role="status">
       <Icon name="wifiOff" size={17} />
       <strong>Connexion indisponible.</strong>
       <span>
@@ -37,7 +37,7 @@ export function OfflineControl() {
   if (!offline.supported) {
     return (
       <span
-        className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold sm:inline-flex ${offline.online ? "bg-success-50 text-success-600" : "bg-warning-50 text-warning-600"}`}
+        className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-flex ${offline.online ? "bg-success-50 text-success-600" : "bg-warning-50 text-warning-600"}`}
       >
         <Icon name={offline.online ? "wifi" : "wifiOff"} size={14} />
         {offline.online ? "En ligne" : "Hors ligne"}
@@ -65,7 +65,7 @@ export function OfflineControl() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-semibold transition ${
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
           offline.online ? "border-success-600/20 bg-success-50 text-success-600" : "border-warning-600/25 bg-warning-50 text-warning-600"
         }`}
         aria-label="Connexion et coffre hors ligne"
@@ -74,7 +74,7 @@ export function OfflineControl() {
         <span className="hidden sm:inline">{offline.online ? "En ligne" : "Hors ligne"}</span>
         <Icon name={status === "unlocked" ? "unlock" : "lock"} size={13} />
         {offline.pendingCount > 0 && (
-          <span className="rounded-full bg-warning-600 px-1.5 text-[10.5px] text-white">{offline.pendingCount}</span>
+          <span className="rounded-full bg-warning-600 px-1.5 text-2xs text-white">{offline.pendingCount}</span>
         )}
       </button>
 
@@ -85,11 +85,11 @@ export function OfflineControl() {
         description="Coffre chiffré propre à cet appareil et à votre compte."
         size="sm"
       >
-        <div className="space-y-4 text-[14px]">
+        <div className="space-y-4 text-base">
           <Notice tone={offline.online ? "success" : "warning"} icon={offline.online ? "wifi" : "wifiOff"}>
             {offline.online ? "Connexion au serveur établie." : "Le serveur est injoignable."}
             {offline.lastReport && (
-              <span className="block text-[12.5px]">
+              <span className="block text-sm">
                 Dernier envoi {formatRelative(offline.lastReport.at)} : {offline.lastReport.applied} enregistrée(s)
                 {offline.lastReport.needsAttention ? `, ${offline.lastReport.needsAttention} à vérifier` : ""}.
               </span>
@@ -155,7 +155,7 @@ export function OfflineControl() {
               <Button type="submit" variant="primary" loading={busy} disabled={pin.length < 6} className="w-full">
                 {status === "none" ? "Créer le coffre" : "Déverrouiller"}
               </Button>
-              <p className="text-[12.5px] text-ink-muted">
+              <p className="text-sm text-ink-muted">
                 Le PIN ne remplace pas votre mot de passe et n'est jamais envoyé au serveur. Après {MAX_PIN_FAILURES} erreurs, le
                 coffre est effacé. Verrouillage automatique après 5 minutes d'inactivité.
               </p>
@@ -175,7 +175,7 @@ export function OfflineControl() {
                   Verrouiller
                 </Button>
               </div>
-              <Link to="/hors-ligne" className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700" onClick={() => setOpen(false)}>
+              <Link to="/hors-ligne" className="inline-flex items-center gap-1 text-base font-semibold text-brand-700" onClick={() => setOpen(false)}>
                 Voir les saisies hors ligne <Icon name="arrowRight" size={14} />
               </Link>
             </div>

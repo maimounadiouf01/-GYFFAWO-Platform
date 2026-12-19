@@ -342,3 +342,14 @@ Remarque : lancés dans le conteneur de développement sans `--ds=config.setting
 | Nombre total de dossiers patientes (super-admin) | Le super-admin n'a pas accès aux dossiers | Agrégat dédié dans `/dashboard/stats/`. L'accueil affiche les comptes patientes actifs, libellé explicite. |
 | Consultations du jour | Pas de filtre par date côté API | Calculées sur les 50 consultations les plus récentes. Filtre `occurred_at` à ajouter pour un compte exact au-delà. |
 | Vidéo (téléassistance) | `session_url` jamais renseigné | Intégration de visioconférence |
+
+## 11. Polissage UI/UX et responsive (décembre 2026)
+
+Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune logique métier modifiés.
+
+- **Système de design** (`src/styles/index.css`, source unique) : police Inter variable auto-hébergée (`@fontsource-variable/inter`, servie avec le build, repli système) ; échelle typographique centralisée `text-2xs` → `text-3xl` (19 tailles arbitraires supprimées des composants) ; champs à 16 px sur mobile (pas de zoom iOS) ; rayons, ombres et tons harmonisés.
+- **Tableaux** : composant unique `DataTable` (`components/ui.tsx`) avec container queries. Sous 560 px de largeur disponible, chaque ligne devient une carte ; les colonnes secondaires se masquent selon la place réelle (pas la fenêtre). Lignes cliquables accessibles au clavier, tri côté client réservé aux listes chargées en entier (l'API ne trie pas). Utilisé pour comptes, structures, journal d'audit, patientes, téléexpertise, statistiques par professionnel, constantes et prescriptions. Filtres repliables sur mobile (`FilterBar`).
+- **Sidebar** : barre de défilement masquée (défilement conservé, fondu en haut/bas), tiroir mobile avec bouton de fermeture, Échap et page figée.
+- **Tableaux de bord** : 4 indicateurs au plus par profil, panneau « À traiter » (soignant), indicateurs de fonctionnement (super-admin : disponibilité API/base, accès refusés 7 j, délai moyen d'avis, alertes ouvertes). Les statistiques détaillées sont déplacées vers la nouvelle page `/statistiques` (soignants de terrain et administrateurs, mêmes droits que `/dashboard/stats/`). L'activité récente écarte les lectures du journal d'audit (elles restent dans le journal complet).
+- **Dossier patiente** : navigation par sections groupées (latérale dès 1280 px, liste native groupée en dessous), nouvelle section « Informations personnelles », bandeau d'informations clés (âge, grossesse, groupe sanguin, alertes).
+- **Contrôle** : audit automatisé (Chrome piloté) de chaque page de chaque profil à 1440, 1280, 1024, 768, 390 et 360 px : aucun débordement horizontal, aucun tableau qui défile, sidebar sans barre visible et menu entièrement accessible. `tsc` 0 erreur, Vitest 26/26, build OK.

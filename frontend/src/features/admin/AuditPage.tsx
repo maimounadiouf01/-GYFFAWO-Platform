@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { api } from "../../api/endpoints";
 import { useDebounced, useQuery } from "../../api/hooks";
-import { Badge, Card, EmptyState, ErrorState, PageHeader, Pagination, SelectField, Skeleton, TextField } from "../../components/ui";
+import type { AuditLog } from "../../api/types";
+import { Badge, Card, DataTable, EmptyState, FilterBar, ErrorState, PageHeader, Pagination, SelectField, Skeleton, TextField } from "../../components/ui";
 import { formatDateTime } from "../../lib/format";
 import { AUDIT_OUTCOME, ROLE_LABELS, describeAuditAction, labelOf } from "../../lib/labels";
 
@@ -36,60 +37,84 @@ export function AuditPage() {
     <div className="space-y-5">
       <PageHeader title="Journal d'audit" description="Traçabilité des connexions, accès aux dossiers et modifications. Le journal est en lecture seule." />
       <Card padded={false}>
-        <div className="grid gap-3 border-b border-line p-4 md:grid-cols-5">
+        <FilterBar active={[action, resource, outcome, from, to].filter(Boolean).length}>
           <TextField label="Action" placeholder="ex. patient.read" value={action} onChange={(event) => update(setAction)(event.target.value)} />
           <TextField label="Type de ressource" placeholder="ex. patient" value={resource} onChange={(event) => update(setResource)(event.target.value)} />
           <SelectField label="Résultat" value={outcome} onChange={(event) => update(setOutcome)(event.target.value)} placeholder="Tous" options={Object.entries(AUDIT_OUTCOME).map(([key, value]) => [key, value.label])} />
           <TextField label="Du" type="date" value={from} max={to || undefined} onChange={(event) => update(setFrom)(event.target.value)} />
           <TextField label="Au" type="date" value={to} min={from || undefined} onChange={(event) => update(setTo)(event.target.value)} />
-        </div>
+        </FilterBar>
         {query.error ? (
-          <ErrorState error={query.error} onRetry={query.reload} />
+          <div className="p-4 sm:p-5">
+            <ErrorState error={query.error} onRetry={query.reload} />
+          </div>
         ) : !query.data ? (
           <div className="p-5">
             <Skeleton lines={8} />
           </div>
         ) : query.data.results.length === 0 ? (
-          <EmptyState icon="list" title="Aucune entrée" />
+          <EmptyState icon="list" title="Aucune entrée" description="Aucune action tracée ne correspond à ces filtres." />
         ) : (
           <>
-            <div className="ui-table-wrap">
-              <table className="ui-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Utilisateur</th>
-                    <th>Action</th>
-                    <th>Ressource</th>
-                    <th>Résultat</th>
-                    <th>Adresse IP</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {query.data.results.map((log) => (
-                    <tr key={log.id}>
-                      <td className="whitespace-nowrap">{formatDateTime(log.occurred_at)}</td>
-                      <td>
-                        <p>{log.actor_email ?? "Anonyme"}</p>
-                        {log.actor_role && <p className="text-[12px] text-ink-muted">{labelOf(ROLE_LABELS, log.actor_role)}</p>}
-                      </td>
-                      <td>
-                        <p className="text-[13.5px]">{describeAuditAction(log.action)}</p>
-                        <p className="font-mono text-[11.5px] text-ink-muted">{log.action}</p>
-                      </td>
-                      <td className="text-[12.5px]">
-                        {log.resource_type || "—"}
-                        {log.resource_id && <span className="block font-mono text-[11.5px] text-ink-muted">{log.resource_id}</span>}
-                      </td>
-                      <td>
-                        <Badge tone={AUDIT_OUTCOME[log.outcome]?.tone ?? "neutral"}>{AUDIT_OUTCOME[log.outcome]?.label ?? log.outcome}</Badge>
-                      </td>
-                      <td className="font-mono text-[12.5px]">{log.ip_address ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable<AuditLog>
+              caption="Journal d'audit"
+              rows={query.data.results}
+              rowKey={(log) => log.id}
+              columns={[
+                {
+                  key: "action",
+                  header: "Action",
+                  primary: true,
+                  cell: (log) => (
+                    <div className="min-w-0">
+                      <p className="font-medium">{describeAuditAction(log.action)}</p>
+                      <p className="truncate font-mono text-xs text-ink-muted">{log.action}</p>
+                      {/* Résumé affiché seulement en présentation carte (mobile). */}
+                      <p className="ui-card-only mt-1 text-xs text-ink-muted">
+                        {formatDateTime(log.occurred_at)} · {log.actor_email ?? "Anonyme"}
+                      </p>
+                    </div>
+                  ),
+                },
+                { key: "date", header: "Date", hideInCards: true, cell: (log) => <span className="whitespace-nowrap tabular">{formatDateTime(log.occurred_at)}</span> },
+                {
+                  key: "actor",
+                  header: "Utilisateur",
+                  hideInCards: true,
+                  cell: (log) => (
+                    <div className="min-w-0 max-w-[240px] md:max-w-none">
+                      <p className="truncate">{log.actor_email ?? "Anonyme"}</p>
+                      {log.actor_role && <p className="text-xs text-ink-muted">{labelOf(ROLE_LABELS, log.actor_role)}</p>}
+                    </div>
+                  ),
+                },
+                {
+                  key: "resource",
+                  header: "Ressource",
+                  hideBelow: "xl",
+                  isEmpty: (log) => !log.resource_type,
+                  cell: (log) => (
+                    <div className="min-w-0 max-w-[200px]">
+                      <p className="text-sm">{log.resource_type || "—"}</p>
+                      {log.resource_id && <p className="truncate font-mono text-xs text-ink-muted" title={log.resource_id}>{log.resource_id}</p>}
+                    </div>
+                  ),
+                },
+                {
+                  key: "outcome",
+                  header: "Résultat",
+                  cell: (log) => <Badge tone={AUDIT_OUTCOME[log.outcome]?.tone ?? "neutral"}>{AUDIT_OUTCOME[log.outcome]?.label ?? log.outcome}</Badge>,
+                },
+                {
+                  key: "ip",
+                  header: "Adresse IP",
+                  hideInCards: true,
+                  hideBelow: "lg",
+                  isEmpty: (log) => !log.ip_address,
+                  cell: (log) => <span className="font-mono text-sm">{log.ip_address ?? "—"}</span>,
+                },
+              ]}
+            />
             <Pagination page={page} count={query.data.count} pageSize={25} hasNext={Boolean(query.data.next)} hasPrevious={Boolean(query.data.previous)} onChange={setPage} />
           </>
         )}

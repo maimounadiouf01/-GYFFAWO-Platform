@@ -73,7 +73,7 @@ export function DocumentSection({ patientId, canWrite }: { patientId: string; ca
                   {doc.origin === "patient" && <Badge tone="accent">Déposé par la patiente</Badge>}{" "}
                   {doc.shared_with_patient && <Badge tone="brand">Partagé</Badge>}
                 </p>
-                <p className="text-[12.5px] text-ink-muted">
+                <p className="text-sm text-ink-muted">
                   {formatDateTime(doc.created_at)} · {formatSize(doc.size_bytes)} · {doc.content_type}
                 </p>
               </div>
@@ -147,17 +147,17 @@ export function TimelineSection({ patientId }: { patientId: string }) {
             lastDay = day;
             return (
               <li key={`${event.type}-${event.id}`}>
-                {header && <p className="mb-1 text-[12px] font-semibold tracking-wide text-ink-muted uppercase">{header}</p>}
-                <p className="text-[14px]">
+                {header && <p className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">{header}</p>}
+                <p className="text-base">
                   <span className="font-semibold">{TIMELINE_LABELS[event.type] ?? event.type}</span> · {event.title}{" "}
                   {event.severity && <Badge tone={ALERT_SEVERITY[event.severity].tone}>{ALERT_SEVERITY[event.severity].label}</Badge>}
                   {event.request_id && (
-                    <Link to={`/teleexpertise/${event.request_id}`} className="ml-1 text-[13px] font-semibold text-brand-700 hover:underline">
+                    <Link to={`/teleexpertise/${event.request_id}`} className="ml-1 text-sm font-semibold text-brand-700 hover:underline">
                       Voir la demande
                     </Link>
                   )}
                 </p>
-                <p className="text-[12.5px] text-ink-muted">{formatTime(event.occurred_at)}</p>
+                <p className="text-sm text-ink-muted">{formatTime(event.occurred_at)}</p>
               </li>
             );
           })}
@@ -206,7 +206,7 @@ function LinkCodeCard({ patient }: { patient: Patient }) {
         <div className="space-y-3">
           {code ? (
             <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line bg-surface-soft p-4">
-              <span className="font-mono text-[22px] font-semibold tracking-[0.25em]">{visible ? code.code : "••••••"}</span>
+              <span className="font-mono text-xl font-semibold tracking-[0.25em]">{visible ? code.code : "••••••"}</span>
               <IconButton icon={visible ? "eyeOff" : "eye"} label={visible ? "Masquer le code" : "Afficher le code"} onClick={() => setVisible((value) => !value)} />
               <IconButton
                 icon="copy"
@@ -215,10 +215,10 @@ function LinkCodeCard({ patient }: { patient: Patient }) {
                   void navigator.clipboard?.writeText(code.code).then(() => toast("Code copié.", "info"));
                 }}
               />
-              <span className="text-[13px] text-ink-muted">Expire à {formatTime(code.expires_at)} · masqué de l'écran dans 2 min</span>
+              <span className="text-sm text-ink-muted">Expire à {formatTime(code.expires_at)} · masqué de l'écran dans 2 min</span>
             </div>
           ) : (
-            <p className="text-[13.5px] text-ink-muted">Le code est à usage unique et expire rapidement. Remettez-le en main propre à la patiente.</p>
+            <p className="text-base text-ink-muted">Le code est à usage unique et expire rapidement. Remettez-le en main propre à la patiente.</p>
           )}
           <FormError message={action.error} />
           <Button icon="key" loading={action.busy} onClick={() => void action.run()}>
@@ -309,7 +309,7 @@ export function AccessSection({ patient, canWrite }: { patient: Patient; canWrit
                 <p className="font-semibold">
                   {CONSENT_KIND_LABELS[consent.kind]} <Badge tone={consent.granted ? "success" : "danger"}>{consent.granted ? "Accordé" : "Refusé / retiré"}</Badge>
                 </p>
-                <p className="text-[12.5px] text-ink-muted">
+                <p className="text-sm text-ink-muted">
                   {CONSENT_METHOD_LABELS[consent.method]} · {formatDateTime(consent.recorded_at)}
                   {consent.notes ? ` · ${consent.notes}` : ""}
                 </p>

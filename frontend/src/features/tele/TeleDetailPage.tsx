@@ -48,7 +48,7 @@ function ClinicalSummary({ summary }: { summary: Summary }) {
   const pregnancy = asObject(summary.pregnancy);
   const vitals = asList(summary.vital_signs)[0];
   return (
-    <div className="space-y-4 text-[14px]">
+    <div className="space-y-4 text-base">
       <DescriptionList
         cols={2}
         items={[
@@ -63,46 +63,64 @@ function ClinicalSummary({ summary }: { summary: Summary }) {
               ? `${formatDateTime(vitals.measured_at as string)} · TA ${text(vitals.systolic_bp)}/${text(vitals.diastolic_bp)} · pouls ${text(vitals.pulse)} · T ${text(vitals.temperature_c)} °C · BCF ${text(vitals.fetal_heart_rate)}`
               : "—",
           },
+          ...(asList(summary.antecedents).length
+            ? [
+                {
+                  label: "Antécédents",
+                  value: asList(summary.antecedents)
+                    .map((item) => `${ANTECEDENT_LABELS[item.category as keyof typeof ANTECEDENT_LABELS] ?? item.category} : ${item.label}`)
+                    .join(" · "),
+                },
+              ]
+            : []),
+          ...(asList(summary.treatments).length
+            ? [{ label: "Traitements", value: asList(summary.treatments).map((item) => `${item.medication} ${text(item.dosage)}`).join(" · ") }]
+            : []),
+          ...(asList(summary.alerts).length
+            ? [
+                {
+                  label: "Alertes ouvertes",
+                  value: asList(summary.alerts)
+                    .map((item) => `${ALERT_SEVERITY[item.severity as keyof typeof ALERT_SEVERITY]?.label ?? ""} ${item.title}`)
+                    .join(" · "),
+                },
+              ]
+            : []),
+          ...(asList(summary.exams).length
+            ? [
+                {
+                  label: "Examens",
+                  value: (
+                    <ul className="space-y-1">
+                      {asList(summary.exams).map((item, index) => (
+                        <li key={String(item.id ?? index)}>
+                          {String(item.name)} ({formatDate(item.performed_on as string)}) : {text(item.result)}
+                        </li>
+                      ))}
+                    </ul>
+                  ),
+                },
+              ]
+            : []),
+          ...(asList(summary.recent_consultations).length
+            ? [
+                {
+                  label: "Consultations récentes",
+                  value: (
+                    <ul className="space-y-1">
+                      {asList(summary.recent_consultations).map((item) => (
+                        <li key={String(item.id)}>
+                          {formatDate(item.occurred_at as string)} · {CONSULTATION_KIND_LABELS[item.kind as keyof typeof CONSULTATION_KIND_LABELS] ?? text(item.kind)} ·{" "}
+                          {text(item.assessment || item.reason)}
+                        </li>
+                      ))}
+                    </ul>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
-      {asList(summary.antecedents).length > 0 && (
-        <p>
-          <span className="text-ink-muted">Antécédents : </span>
-          {asList(summary.antecedents)
-            .map((item) => `${ANTECEDENT_LABELS[item.category as keyof typeof ANTECEDENT_LABELS] ?? item.category} : ${item.label}`)
-            .join(" · ")}
-        </p>
-      )}
-      {asList(summary.recent_consultations).length > 0 && (
-        <div>
-          <p className="text-ink-muted">Consultations récentes :</p>
-          <ul className="list-disc pl-5">
-            {asList(summary.recent_consultations).map((item) => (
-              <li key={String(item.id)}>
-                {formatDate(item.occurred_at as string)} · {CONSULTATION_KIND_LABELS[item.kind as keyof typeof CONSULTATION_KIND_LABELS] ?? text(item.kind)} · {text(item.assessment || item.reason)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {asList(summary.exams).length > 0 && (
-        <p>
-          <span className="text-ink-muted">Examens : </span>
-          {asList(summary.exams).map((item) => `${item.name} (${formatDate(item.performed_on as string)}) : ${text(item.result)}`).join(" · ")}
-        </p>
-      )}
-      {asList(summary.treatments).length > 0 && (
-        <p>
-          <span className="text-ink-muted">Traitements : </span>
-          {asList(summary.treatments).map((item) => `${item.medication} ${text(item.dosage)}`).join(" · ")}
-        </p>
-      )}
-      {asList(summary.alerts).length > 0 && (
-        <p>
-          <span className="text-ink-muted">Alertes ouvertes : </span>
-          {asList(summary.alerts).map((item) => `${ALERT_SEVERITY[item.severity as keyof typeof ALERT_SEVERITY]?.label ?? ""} ${item.title}`).join(" · ")}
-        </p>
-      )}
       {Boolean(summary.requester_notes) && (
         <Notice tone="neutral" title="Notes du demandeur">
           <span className="whitespace-pre-line">{String(summary.requester_notes)}</span>
@@ -214,7 +232,7 @@ function AttachmentsCard({ request }: { request: TeleRequest }) {
     <Card>
       <CardHeader title="Pièces jointes" subtitle={`${request.attachments.length} document(s)`} icon="file" />
       {request.attachments.length === 0 ? (
-        <p className="text-[13.5px] text-ink-muted">Aucun document joint à cette demande.</p>
+        <p className="text-base text-ink-muted">Aucun document joint à cette demande.</p>
       ) : docs.error ? (
         <ErrorState error={docs.error} onRetry={docs.reload} />
       ) : !docs.data ? (
@@ -225,7 +243,7 @@ function AttachmentsCard({ request }: { request: TeleRequest }) {
             <li key={doc.id} className="flex items-center justify-between gap-3 py-2.5">
               <span className="min-w-0">
                 <span className="block truncate font-medium">{doc.title}</span>
-                <span className="text-[12.5px] text-ink-muted">
+                <span className="text-sm text-ink-muted">
                   {DOCUMENT_CATEGORY_LABELS[doc.category]} · {formatDate(doc.created_at)}
                 </span>
               </span>
@@ -312,14 +330,14 @@ function Conversation({ request, isRequester, isAssigned }: { request: TeleReque
       ) : !messages.data ? (
         <Skeleton />
       ) : messages.data.length === 0 ? (
-        <p className="text-[13.5px] text-ink-muted">Aucun message.</p>
+        <p className="text-base text-ink-muted">Aucun message.</p>
       ) : (
         <ul className="space-y-3">
           {messages.data.map((message) => {
             const mine = isSpecialist(message.author_role) === isAssigned;
             return (
               <li key={message.id} className={`max-w-[85%] rounded-[14px] px-4 py-3 ${mine ? "ml-auto bg-brand-50" : "bg-surface-soft"}`}>
-                <p className="text-[12px] font-semibold text-ink-muted">
+                <p className="text-xs font-semibold text-ink-muted">
                   {ROLE_SHORT[message.author_role]} · {formatDateTime(message.created_at)}
                   {message.kind !== "message" && (
                     <>
@@ -328,7 +346,7 @@ function Conversation({ request, isRequester, isAssigned }: { request: TeleReque
                     </>
                   )}
                 </p>
-                <p className="mt-1 whitespace-pre-line text-[14px]">{message.body}</p>
+                <p className="mt-1 whitespace-pre-line text-base">{message.body}</p>
               </li>
             );
           })}
@@ -352,7 +370,7 @@ function Conversation({ request, isRequester, isAssigned }: { request: TeleReque
           </FormActions>
         </form>
       ) : (
-        <p className="mt-3 text-[12.5px] text-ink-muted">Les échanges sont ouverts une fois la demande prise en charge, jusqu'à sa clôture.</p>
+        <p className="mt-3 text-sm text-ink-muted">Les échanges sont ouverts une fois la demande prise en charge, jusqu'à sa clôture.</p>
       )}
     </Card>
   );
@@ -471,7 +489,7 @@ export function TeleDetailPage() {
                     )
                   }
                 />
-                <p className="whitespace-pre-line text-[15px]">{full.question || "—"}</p>
+                <p className="whitespace-pre-line text-md">{full.question || "—"}</p>
               </Card>
               <Card>
                 <CardHeader
@@ -496,7 +514,7 @@ export function TeleDetailPage() {
                 {regenerate.error && <FormError message={regenerate.error} />}
                 {Object.keys(full.clinical_summary).length ? <ClinicalSummary summary={full.clinical_summary} /> : <p className="text-ink-muted">Résumé vide.</p>}
                 {full.status === "draft" && isRequester && (
-                  <p className="mt-3 text-[12.5px] text-ink-muted">« Régénérer » remplace le résumé (y compris vos notes) par les données actuelles du dossier.</p>
+                  <p className="mt-3 text-sm text-ink-muted">« Régénérer » remplace le résumé (y compris vos notes) par les données actuelles du dossier.</p>
                 )}
               </Card>
               <Conversation request={full} isRequester={isRequester} isAssigned={isAssigned} />
@@ -527,8 +545,8 @@ export function TeleDetailPage() {
                         Annuler la demande
                       </Button>
                     )}
-                    {["closed", "cancelled"].includes(full.status) && <p className="text-[13.5px] text-ink-muted">Demande terminée.</p>}
-                    {full.status === "submitted" && <p className="text-[13.5px] text-ink-muted">En attente de prise en charge par un spécialiste.</p>}
+                    {["closed", "cancelled"].includes(full.status) && <p className="text-base text-ink-muted">Demande terminée.</p>}
+                    {full.status === "submitted" && <p className="text-base text-ink-muted">En attente de prise en charge par un spécialiste.</p>}
                   </div>
                 </Card>
               )}
@@ -547,14 +565,14 @@ export function TeleDetailPage() {
                 ) : !opinions.data ? (
                   <Skeleton />
                 ) : opinions.data.length === 0 ? (
-                  <p className="text-[13.5px] text-ink-muted">Aucun avis pour le moment.</p>
+                  <p className="text-base text-ink-muted">Aucun avis pour le moment.</p>
                 ) : (
                   <ul className="space-y-4">
                     {opinions.data.map((opinion) => (
                       <li key={opinion.id}>
-                        <p className="text-[12.5px] font-semibold text-ink-muted">{formatDateTime(opinion.created_at)}</p>
+                        <p className="text-sm font-semibold text-ink-muted">{formatDateTime(opinion.created_at)}</p>
                         <Badge tone="accent">{OPINION_LABELS[opinion.recommendation]}</Badge>
-                        <p className="mt-1 whitespace-pre-line text-[14px]">{opinion.opinion}</p>
+                        <p className="mt-1 whitespace-pre-line text-base">{opinion.opinion}</p>
                       </li>
                     ))}
                   </ul>
@@ -602,7 +620,7 @@ export function TeleDetailPage() {
           }
         >
           <div className="space-y-4">
-            <p className="text-[14px]">Le résumé clinique sera transmis tel quel aux gynécologues du réseau.</p>
+            <p className="text-base">Le résumé clinique sera transmis tel quel aux gynécologues du réseau.</p>
             <Checkbox checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} label="J'ai relu le résumé clinique et je le valide." />
             <FormError message={submit.error} />
           </div>
