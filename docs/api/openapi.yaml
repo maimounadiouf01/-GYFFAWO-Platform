@@ -3256,7 +3256,18 @@ paths:
         - Lecture : selon `patients.policies` (structure, référence, téléexpertise, bris de glace).
         - Création / modification : sage-femme, infirmier·ère de la structure.
         - Recherche : `?search=` (nom, prénom, n° de dossier, téléphone).
+        - Tri : `?ordering=` parmi `last_name`, `record_number`, `created_at`, `updated_at`
+          (préfixe `-` pour l'ordre décroissant).
+        - Filtres (liste) : `account=true|false` (compte patiente relié) ;
+          `origin=own|shared` (dossiers de ma structure / dossiers d'une autre structure
+          accessibles par référence).
       parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Quel champ utiliser pour classer les résultats.
+        schema:
+          type: string
       - name: page
         required: false
         in: query
@@ -3294,6 +3305,11 @@ paths:
         - Lecture : selon `patients.policies` (structure, référence, téléexpertise, bris de glace).
         - Création / modification : sage-femme, infirmier·ère de la structure.
         - Recherche : `?search=` (nom, prénom, n° de dossier, téléphone).
+        - Tri : `?ordering=` parmi `last_name`, `record_number`, `created_at`, `updated_at`
+          (préfixe `-` pour l'ordre décroissant).
+        - Filtres (liste) : `account=true|false` (compte patiente relié) ;
+          `origin=own|shared` (dossiers de ma structure / dossiers d'une autre structure
+          accessibles par référence).
       tags:
       - patients
       requestBody:
@@ -3374,6 +3390,11 @@ paths:
         - Lecture : selon `patients.policies` (structure, référence, téléexpertise, bris de glace).
         - Création / modification : sage-femme, infirmier·ère de la structure.
         - Recherche : `?search=` (nom, prénom, n° de dossier, téléphone).
+        - Tri : `?ordering=` parmi `last_name`, `record_number`, `created_at`, `updated_at`
+          (préfixe `-` pour l'ordre décroissant).
+        - Filtres (liste) : `account=true|false` (compte patiente relié) ;
+          `origin=own|shared` (dossiers de ma structure / dossiers d'une autre structure
+          accessibles par référence).
       parameters:
       - in: path
         name: id
@@ -3440,6 +3461,12 @@ paths:
           format: uuid
         description: Un(une) Chaîne UUID identifiant ce(cette) patient.
         required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Quel champ utiliser pour classer les résultats.
+        schema:
+          type: string
       - name: page
         required: false
         in: query
@@ -3515,6 +3542,12 @@ paths:
           format: uuid
         description: Un(une) Chaîne UUID identifiant ce(cette) patient.
         required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Quel champ utiliser pour classer les résultats.
+        schema:
+          type: string
       - name: page
         required: false
         in: query
@@ -4158,8 +4191,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       parameters:
       - name: page
         required: false
@@ -4189,8 +4225,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       tags:
       - teleexpertise
       requestBody:
@@ -4220,8 +4259,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       parameters:
       - in: path
         name: id
@@ -4338,8 +4380,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       parameters:
       - in: path
         name: id
@@ -4400,8 +4445,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       parameters:
       - in: path
         name: id
@@ -4438,8 +4486,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       parameters:
       - in: path
         name: id
@@ -4569,8 +4620,11 @@ paths:
       description: |-
         Demandes de téléexpertise / téléassistance.
 
-        Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+        Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+        `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
         ou `?scope=mine` (spécialiste : demandes assignées).
+        Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+        défaut, la plus récemment soumise d'abord.
       parameters:
       - in: path
         name: id
@@ -8882,12 +8936,26 @@ components:
           type: string
           format: uuid
           readOnly: true
+        requester_structure_name:
+          type: string
+          readOnly: true
+        requester_name:
+          type: string
+          nullable: true
+          readOnly: true
+        patient_record_number:
+          type: string
+          readOnly: true
         specialist:
           type: string
           format: uuid
           nullable: true
           description: 'Optionnel : adresser la demande à un spécialiste précis (sinon
             file commune).'
+        specialist_name:
+          type: string
+          nullable: true
+          readOnly: true
         mode:
           $ref: '#/components/schemas/ModeEnum'
         priority:
@@ -8971,12 +9039,16 @@ components:
       - created_at
       - final_decision
       - patient
+      - patient_record_number
       - question
       - reason
       - requester_id
+      - requester_name
       - requester_structure_id
+      - requester_structure_name
       - session_scheduled_at
       - session_url
+      - specialist_name
       - status
       - submitted_at
       - summary_generated_at

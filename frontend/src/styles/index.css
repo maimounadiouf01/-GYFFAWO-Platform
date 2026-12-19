@@ -34,41 +34,42 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 2.25rem;
 
-  /* Identité GYFFAWO : prune / aubergine médicale (principale), vieux rose très
-     clair (secondaire), vert sauge (complémentaire), fonds blanc cassé, texte
-     anthracite. Les couleurs d'état restent distinctes de la marque. */
-  --color-brand-50: #f8f2f7;
-  --color-brand-100: #efe2ec;
-  --color-brand-200: #dcc2d6;
-  --color-brand-300: #c198b8;
-  --color-brand-500: #7e4274;
-  --color-brand-600: #6a3262;
-  --color-brand-700: #582951;
-  --color-brand-800: #462242;
-  --color-brand-900: #351a32;
-  --color-brand-950: #231121;
+  /* Identité GYFFAWO : violet profond #49305F (principale, brand-600), mauve
+     #8063A0 (interactions, brand-500), lavande #E9DFF1 (surfaces, brand-100),
+     blanc lavande #F8F5FA (fond), vert sauge #A7B9A5 (accents, sage-500),
+     anthracite #34303A (texte). Couleurs d'état distinctes de la marque. */
+  --color-brand-50: #f5f0f9;
+  --color-brand-100: #e9dff1;
+  --color-brand-200: #d7c8e6;
+  --color-brand-300: #b8a2cf;
+  --color-brand-500: #8063a0;
+  --color-brand-600: #49305f;
+  --color-brand-700: #3e2851;
+  --color-brand-800: #332144;
+  --color-brand-900: #291b37;
+  --color-brand-950: #22162e;
 
-  --color-accent-50: #fcf5f5;
-  --color-accent-100: #f6e6e6;
-  --color-accent-500: #b8737d;
-  --color-accent-600: #9d5b66;
-  --color-accent-700: #7f4853;
+  --color-accent-50: #f6f1f9;
+  --color-accent-100: #ece2f3;
+  --color-accent-500: #8063a0;
+  --color-accent-600: #6b5189;
+  --color-accent-700: #573f71;
 
-  --color-sage-50: #f2f6f1;
-  --color-sage-100: #e0eadd;
-  --color-sage-300: #a9c0a2;
-  --color-sage-500: #7a9a72;
-  --color-sage-600: #5f7d58;
-  --color-sage-700: #4a6345;
+  --color-sage-50: #f1f5f0;
+  --color-sage-100: #e1e9df;
+  --color-sage-300: #c4d1c2;
+  --color-sage-500: #a7b9a5;
+  --color-sage-600: #6e866b;
+  --color-sage-700: #4e634c;
 
-  --color-ink: #27232b;
-  --color-ink-soft: #4a4550;
-  --color-ink-muted: #6c6672;
-  --color-line: #ece8eb;
-  --color-line-strong: #d8d1d6;
-  --color-canvas: #f7f6f4;
+  --color-ink: #34303a;
+  --color-ink-soft: #4e4955;
+  --color-ink-muted: #6d6775;
+  --color-line: #ebe5ef;
+  --color-line-strong: #d8cfe0;
+  --color-canvas: #f8f5fa;
   --color-surface: #ffffff;
-  --color-surface-soft: #fbfaf9;
+  --color-surface-soft: #fbf9fc;
 
   --color-success-50: #ecf7f0;
   --color-success-600: #1f7a47;
@@ -81,9 +82,9 @@
 
   --radius-card: 12px;
   --radius-control: 9px;
-  --shadow-card: 0 1px 2px rgb(39 35 43 / 0.04);
-  --shadow-raised: 0 1px 2px rgb(39 35 43 / 0.05), 0 4px 12px -4px rgb(39 35 43 / 0.08);
-  --shadow-pop: 0 12px 32px -8px rgb(39 35 43 / 0.22), 0 4px 8px -4px rgb(39 35 43 / 0.08);
+  --shadow-card: 0 1px 2px rgb(52 48 58 / 0.04);
+  --shadow-raised: 0 1px 2px rgb(52 48 58 / 0.05), 0 4px 12px -4px rgb(52 48 58 / 0.08);
+  --shadow-pop: 0 12px 32px -8px rgb(52 48 58 / 0.22), 0 4px 8px -4px rgb(52 48 58 / 0.08);
 
   --sidebar-width: 256px;
 }
@@ -127,7 +128,7 @@
   }
   .ui-btn:disabled { @apply cursor-not-allowed opacity-55; }
   .ui-btn-sm { height: 32px; @apply gap-1.5 rounded-[8px] px-2.5 text-sm; }
-  .ui-btn-primary { @apply border-brand-600 bg-brand-600 text-white; box-shadow: 0 1px 2px rgb(88 41 81 / 0.25); }
+  .ui-btn-primary { @apply border-brand-600 bg-brand-600 text-white; box-shadow: 0 1px 2px rgb(73 48 95 / 0.25); }
   .ui-btn-primary:not(:disabled):hover { @apply border-brand-700 bg-brand-700; }
   .ui-btn-secondary { @apply border-line-strong bg-surface text-ink; }
   .ui-btn-secondary:not(:disabled):hover { @apply border-brand-300 bg-brand-50 text-brand-800; }
@@ -264,7 +265,7 @@
   }
   .ui-input::placeholder { @apply text-ink-muted/70; }
   .ui-input:hover { @apply border-brand-300; }
-  .ui-input:focus { @apply border-brand-500 outline-none; box-shadow: 0 0 0 3px rgb(126 66 116 / 0.16); }
+  .ui-input:focus { @apply border-brand-500 outline-none; box-shadow: 0 0 0 3px rgb(128 99 160 / 0.2); }
   .ui-input:disabled, .ui-input[readonly] { @apply bg-canvas text-ink-muted; }
   .ui-field-invalid .ui-input { @apply border-danger-600; }
   .ui-textarea { @apply py-2.5; resize: vertical; }
@@ -384,7 +385,7 @@
   .ui-tab:not(.ui-tab-active) .ui-tab-count { @apply bg-canvas text-ink-soft; }
 
   .ui-search { @apply flex h-10 min-w-0 items-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-surface pl-3 text-ink-muted transition; }
-  .ui-search:focus-within { @apply border-brand-500; box-shadow: 0 0 0 3px rgb(126 66 116 / 0.16); }
+  .ui-search:focus-within { @apply border-brand-500; box-shadow: 0 0 0 3px rgb(128 99 160 / 0.2); }
   .ui-search input { @apply h-full min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none sm:text-base; }
 
   /* ---------- Navigation de section (dossier patiente) ---------- */

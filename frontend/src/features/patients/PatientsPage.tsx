@@ -1,4 +1,7 @@
-/** Liste des patientes du périmètre (`GET /patients/?search=&page=`), recherche côté serveur. */
+/**
+ * Liste des patientes du périmètre (`GET /patients/`) : recherche, tri et filtres
+ * appliqués par le serveur (`search`, `ordering`, `account`, `origin`), pagination.
+ */
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
@@ -6,13 +9,20 @@ import { useDebounced } from "../../api/hooks";
 import { useUser } from "../../auth/AuthContext";
 import type { Patient } from "../../api/types";
 import { Icon } from "../../components/Icon";
-import { Avatar, Badge, Button, Card, DataTable, EmptyState, ErrorState, Notice, PageHeader, Pagination, SearchInput, Skeleton } from "../../components/ui";
+import { Avatar, Badge, Button, Card, DataTable, EmptyState, ErrorState, FilterBar, Notice, PageHeader, Pagination, SearchInput, SelectField, Skeleton } from "../../components/ui";
 import { ageFrom, formatDate, formatRelative } from "../../lib/format";
-import { canWriteRecords, isSpecialist } from "../../lib/roles";
+import { canWriteRecords, isFieldClinician, isSpecialist } from "../../lib/roles";
 import { useCachedQuery } from "../../offline/OfflineContext";
 import { PatientFormModal } from "./PatientForm";
 
 const PAGE_SIZE = 25;
+type Ordering = "last_name" | "-created_at" | "-updated_at" | "record_number";
+const ORDERING: [Ordering, string][] = [
+  ["last_name", "Nom (A → Z)"],
+  ["-updated_at", "Dernière mise à jour"],
+  ["-created_at", "Derniers dossiers créés"],
+  ["record_number", "N° de dossier"],
+];
 
 export function PatientsPage() {
   const user = useUser();
@@ -20,14 +30,31 @@ export function PatientsPage() {
   const [params, setParams] = useSearchParams();
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
+  const [ordering, setOrdering] = useState<Ordering>("last_name");
+  const [account, setAccount] = useState<"" | "true" | "false">("");
+  const [origin, setOrigin] = useState<"" | "own" | "shared">("");
   const search = useDebounced(term.trim(), 350);
+  const field = isFieldClinician(user.role);
+  const reset = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+  const active = [search, account, origin].filter(Boolean).length;
   const creating = params.get("nouvelle") === "1";
   const canWrite = canWriteRecords(user.role);
 
   const list = useCachedQuery(
-    `patients:${search}:${page}`,
-    () => api.patients.list({ search: search || undefined, page, page_size: PAGE_SIZE }),
-    [search, page],
+    `patients:${search}:${ordering}:${account}:${origin}:${page}`,
+    () =>
+      api.patients.list({
+        search: search || undefined,
+        ordering,
+        account: account || undefined,
+        origin: origin || undefined,
+        page,
+        page_size: PAGE_SIZE,
+      }),
+    [search, ordering, account, origin, page],
     { tags: ["patients"] },
   );
 
@@ -52,17 +79,36 @@ export function PatientsPage() {
         }
       />
       <Card padded={false}>
-        <div className="border-b border-line p-4 sm:px-5">
-          <SearchInput
-            label="Rechercher une patiente"
-            placeholder="Nom, prénom, n° de dossier ou téléphone"
-            value={term}
-            onChange={(value) => {
-              setTerm(value);
-              setPage(1);
-            }}
-          />
-        </div>
+        <FilterBar active={active}>
+          <div className="ui-filters-grow">
+            <SearchInput label="Rechercher une patiente" placeholder="Nom, prénom, n° de dossier ou téléphone" value={term} onChange={reset(setTerm)} />
+          </div>
+          <SelectField label="Trier par" value={ordering} onChange={(event) => reset(setOrdering)(event.target.value as Ordering)} options={ORDERING} />
+          {field && (
+            <>
+              <SelectField
+                label="Rattachement"
+                value={origin}
+                onChange={(event) => reset(setOrigin)(event.target.value as typeof origin)}
+                options={[
+                  ["", "Tous les dossiers"],
+                  ["own", "Ma structure"],
+                  ["shared", "Orientées vers nous"],
+                ]}
+              />
+              <SelectField
+                label="Espace patiente"
+                value={account}
+                onChange={(event) => reset(setAccount)(event.target.value as typeof account)}
+                options={[
+                  ["", "Tous"],
+                  ["true", "Compte relié"],
+                  ["false", "Sans compte"],
+                ]}
+              />
+            </>
+          )}
+        </FilterBar>
         {list.savedAt && (
           <div className="p-4">
             <Notice tone="warning" icon="wifiOff">
@@ -79,8 +125,15 @@ export function PatientsPage() {
         ) : list.data.results.length === 0 ? (
           <EmptyState
             icon="users"
-            title={search ? "Aucune patiente ne correspond" : "Aucun dossier"}
-            description={search ? "Vérifiez l'orthographe ou cherchez par n° de dossier." : undefined}
+            title={active ? "Aucune patiente ne correspond" : "Aucun dossier"}
+            description={active ? "Vérifiez l'orthographe, cherchez par n° de dossier ou retirez des filtres." : undefined}
+            action={
+              !active && canWrite ? (
+                <Button variant="primary" icon="plus" onClick={() => setParams({ nouvelle: "1" })}>
+                  Créer le premier dossier
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <>
@@ -116,7 +169,23 @@ export function PatientsPage() {
                     return age !== null ? <span className="whitespace-nowrap tabular">{age} ans</span> : <span className="text-ink-muted">—</span>;
                   },
                 },
-                { key: "locality", header: "Localité", hideBelow: "lg", isEmpty: (patient) => !patient.locality, cell: (patient) => patient.locality || <span className="text-ink-muted">—</span> },
+                {
+                  key: "structure",
+                  header: "Structure",
+                  hideBelow: "xl",
+                  cell: (patient) => <span className="block max-w-[200px] truncate">{patient.structure_name}</span>,
+                },
+                {
+                  key: "updated",
+                  header: "Mis à jour",
+                  hideBelow: "lg",
+                  cell: (patient) => (
+                    <span className="whitespace-nowrap" title={`Créé le ${formatDate(patient.created_at)}`}>
+                      {formatRelative(patient.updated_at)}
+                    </span>
+                  ),
+                },
+                { key: "locality", header: "Localité", hideBelow: "xl", isEmpty: (patient) => !patient.locality, cell: (patient) => patient.locality || <span className="text-ink-muted">—</span> },
                 { key: "phone", header: "Téléphone", hideBelow: "xl", isEmpty: (patient) => !patient.phone, cell: (patient) => (patient.phone ? <span className="whitespace-nowrap tabular">{patient.phone}</span> : <span className="text-ink-muted">—</span>) },
                 {
                   key: "status",

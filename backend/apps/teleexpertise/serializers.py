@@ -24,6 +24,21 @@ class TeleexpertiseRequestSerializer(serializers.ModelSerializer):
     requester_id = serializers.UUIDField(read_only=True)
     requester_structure_id = serializers.UUIDField(read_only=True)
     attachments = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    # Contexte lisible (même accès que la demande complète, aucune donnée clinique).
+    patient_record_number = serializers.CharField(source="patient.record_number", read_only=True)
+    requester_structure_name = serializers.CharField(
+        source="requester_structure.name", read_only=True
+    )
+    requester_name = serializers.SerializerMethodField()
+    specialist_name = serializers.SerializerMethodField()
+
+    def get_requester_name(self, obj) -> str | None:
+        user = obj.requester
+        return f"{user.first_name} {user.last_name}".strip() if user else None
+
+    def get_specialist_name(self, obj) -> str | None:
+        user = obj.specialist
+        return f"{user.first_name} {user.last_name}".strip() if user else None
 
     class Meta:
         model = TeleexpertiseRequest
@@ -33,7 +48,11 @@ class TeleexpertiseRequestSerializer(serializers.ModelSerializer):
             "consultation",
             "requester_id",
             "requester_structure_id",
+            "requester_structure_name",
+            "requester_name",
+            "patient_record_number",
             "specialist",
+            "specialist_name",
             "mode",
             "priority",
             "status",

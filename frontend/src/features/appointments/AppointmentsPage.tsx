@@ -17,6 +17,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   DataTable,
   DescriptionList,
   EmptyState,
@@ -251,13 +252,33 @@ function AppointmentDetail({ appointment, staff, onClose }: { appointment: Appoi
   const current = useQuery(() => api.appointments.get(appointment.id), [appointment.id], { tags: TAGS });
   const history = useQuery(() => api.appointments.history(appointment.id), [appointment.id], { tags: TAGS });
   const item = current.data ?? appointment;
+  const [confirming, setConfirming] = useState<"complete" | "noShow" | null>(null);
   const move = useAction((name: "complete" | "noShow") => api.appointments[name](item.id), {
     invalidates: TAGS,
-    onSuccess: () => toast("Rendez-vous mis à jour.", "success"),
+    onSuccess: () => {
+      setConfirming(null);
+      toast("Rendez-vous mis à jour.", "success");
+    },
   });
   const open = item.status === "requested" || item.status === "confirmed";
 
   if (deciding) return <DecisionModal appointment={item} mode={deciding} onClose={() => setDeciding(null)} />;
+  if (confirming)
+    return (
+      <ConfirmDialog
+        open
+        title={confirming === "complete" ? "Marquer le rendez-vous comme honoré ?" : "Constater l'absence de la patiente ?"}
+        message={`${item.patient_name ?? "Patiente"} · ${formatDateLong(slotOf(item))} à ${formatTime(slotOf(item))}. Ce changement de statut est définitif et tracé.`}
+        confirmLabel={confirming === "complete" ? "Marquer honoré" : "Constater l'absence"}
+        busy={move.busy}
+        error={move.error}
+        onConfirm={() => void move.run(confirming)}
+        onClose={() => {
+          move.reset();
+          setConfirming(null);
+        }}
+      />
+    );
   if (cancelling) return <CancelModal appointment={item} staff={staff} onClose={() => setCancelling(false)} onDone={() => setCancelling(false)} />;
 
   return (
@@ -343,11 +364,11 @@ function AppointmentDetail({ appointment, staff, onClose }: { appointment: Appoi
           )}
           {staff && item.status === "confirmed" && (
             <>
-              <Button variant="ghost" loading={move.busy} onClick={() => void move.run("noShow")}>
+              <Button variant="ghost" onClick={() => setConfirming("noShow")}>
                 Absence
               </Button>
               <Button onClick={() => setDeciding("confirm")}>Changer le créneau</Button>
-              <Button variant="subtle" icon="check" loading={move.busy} onClick={() => void move.run("complete")}>
+              <Button variant="subtle" icon="check" onClick={() => setConfirming("complete")}>
                 Honoré
               </Button>
             </>

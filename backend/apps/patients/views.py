@@ -2,7 +2,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.filters import SearchFilter
+from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 
 from apps.accounts.permissions import CanReadMedicalRecord, IsSuperAdmin
@@ -25,6 +25,11 @@ class PatientViewSet(SyncedRecordViewSet):
     - Lecture : selon `patients.policies` (structure, référence, téléexpertise, bris de glace).
     - Création / modification : sage-femme, infirmier·ère de la structure.
     - Recherche : `?search=` (nom, prénom, n° de dossier, téléphone).
+    - Tri : `?ordering=` parmi `last_name`, `record_number`, `created_at`, `updated_at`
+      (préfixe `-` pour l'ordre décroissant).
+    - Filtres (liste) : `account=true|false` (compte patiente relié) ;
+      `origin=own|shared` (dossiers de ma structure / dossiers d'une autre structure
+      accessibles par référence).
     """
 
     serializer_class = PatientSerializer
@@ -32,13 +37,22 @@ class PatientViewSet(SyncedRecordViewSet):
     entity = "patient"
     owner_field = "created_by"
     supports_void = False
-    filter_backends = [SearchFilter]
+    filter_backends = [SearchFilter, OrderingFilter]
     search_fields = ["last_name", "first_name", "record_number", "phone"]
+    ordering_fields = ["last_name", "record_number", "created_at", "updated_at"]
 
     def get_queryset(self):
-        return policies.visible_patients(self.request.user).select_related(
-            "structure", "created_by"
-        )
+        qs = policies.visible_patients(self.request.user)
+        if self.action == "list":
+            params = self.request.query_params
+            if params.get("account") in ("true", "false"):
+                qs = qs.filter(user__isnull=params["account"] == "false")
+            structure_id = self.request.user.structure_id
+            if structure_id and params.get("origin") == "own":
+                qs = qs.filter(structure_id=structure_id)
+            elif structure_id and params.get("origin") == "shared":
+                qs = qs.exclude(structure_id=structure_id)
+        return qs.select_related("structure", "created_by")
 
     def audit_metadata(self, instance):
         return {"basis": policies.access_basis(self.request.user, instance)}

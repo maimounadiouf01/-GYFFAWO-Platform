@@ -468,3 +468,50 @@ Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune l
 - `ruff check` / `ruff format` : OK. `makemigrations --check` : aucune migration manquante. OpenAPI validé sans avertissement.
 - Frontend : `tsc --noEmit` 0 erreur, Vitest 26/26, `vite build` OK (avertissement préexistant sur la taille du bundle).
 - Audit visuel automatisé (1440, 1280, 1024, 768, 390 et 360 px, 5 profils, pages messagerie comprises) : aucun débordement horizontal.
+
+## 13. Refonte UI/UX avancée — étapes 1 à 3 (décembre 2026)
+
+### 13.1 Constats de l'analyse
+- Le dépôt distant ne contenait aucune modification frontend concurrente : aucun conflit avec l'autre développeur.
+- Le design system est déjà centralisé (`src/styles/index.css`, `ui.tsx`). Une seule version de chaque composant.
+- Barre de défilement de la sidebar : déjà masquée, défilement conservé à la souris, au clavier et au toucher.
+- Points à améliorer :
+  - liste des patientes sans tri ni filtres et sans colonne structure ;
+  - liste de téléexpertise sans filtre d'urgence ni tri par urgence ;
+  - messagerie sans état « en cours d'envoi » ni « non envoyé », et sans gestion de la coupure ;
+  - changements de statut définitifs (honoré, absence) sans confirmation ;
+  - bundle JavaScript unique de 514 kB.
+
+### 13.2 Modifications
+- **Palette** : alignée sur la direction artistique demandée, en remplacement de la palette prune de la §12 :
+  - violet profond `#49305F` (actions principales, `brand-600`) ;
+  - mauve `#8063A0` (interactions, focus, `brand-500`) ;
+  - lavande `#E9DFF1` (`brand-100`) ;
+  - fond blanc lavande `#F8F5FA` ;
+  - vert sauge `#A7B9A5` (`sage-500`) ;
+  - texte anthracite `#34303A`.
+- **Backend `GET /patients/`** : tri `ordering` (`last_name`, `record_number`, `created_at`, `updated_at`) et filtres `account=true|false`, `origin=own|shared`. Test ajouté : accès par identifiant au dossier d'une autre structure refusé (lecture, synthèse, modification).
+- **Backend `GET /teleexpertise/requests/`** :
+  - filtres `status` et `priority` à valeurs multiples ;
+  - tri `ordering=urgency` ;
+  - champs `patient_record_number`, `requester_name`, `requester_structure_name`, `specialist_name` sur la vue complète.
+  - La vue réduite de la file commune est inchangée : ni identité ni résumé avant prise en charge.
+- **Patientes** : tri, filtres rattachement et espace patiente, colonnes structure et mise à jour, état vide avec action.
+- **Téléexpertise** : filtres urgence et statut, tri « urgentes d'abord » (par défaut pour le spécialiste), n° de dossier, structure et spécialiste ou demandeur, actualisation automatique.
+- **Messagerie** :
+  - le message s'affiche « Envoi en cours… » jusqu'à la confirmation du serveur ;
+  - en cas d'échec, « Non envoyé » avec « Réessayer » et « Abandonner » ;
+  - quand le résultat est incertain, la conversation est relue avant un nouvel essai, pour éviter les doublons ;
+  - hors connexion, l'envoi est désactivé avec un message explicite. Rien n'est conservé sur l'appareil.
+- **Rendez-vous** : confirmation obligatoire avant « Honoré » et « Absence ».
+- **Performance** : pages chargées à la demande (`React.lazy`). Le bundle principal passe de 514 kB à 371 kB.
+
+### 13.3 Non disponible dans le backend (non simulé)
+- Statut de dossier patient, photo, professionnel référent.
+- Pièces jointes dans la messagerie.
+- Temps réel serveur.
+
+### 13.4 Vérifications
+- Backend 183 tests réussis. OpenAPI validé sans avertissement.
+- Frontend : `tsc` 0 erreur, Vitest 26/26, build OK.
+- Audit visuel : 260 contrôles sur 6 largeurs et 5 profils, sans débordement.

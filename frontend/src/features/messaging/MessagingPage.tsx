@@ -9,12 +9,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
+import { ApiError, errorMessage } from "../../api/client";
 import { invalidate, useAction, useDebounced, usePolling, useQuery } from "../../api/hooks";
 import type { Conversation, DirectMessage, MessagingContact } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { Avatar, Button, EmptyState, ErrorState, IconButton, Modal, SearchInput, Skeleton } from "../../components/ui";
 import { dayKey, formatDateLong, formatRelative, formatTime } from "../../lib/format";
 import { ROLE_LABELS } from "../../lib/labels";
+import { useOffline } from "../../offline/OfflineContext";
 
 const THREAD_MS = 10_000;
 const LIST_MS = 30_000;
@@ -128,6 +130,13 @@ function ConversationList({
   );
 }
 
+interface PendingMessage {
+  tempId: string;
+  body: string;
+  status: "sending" | "failed";
+  error: string;
+}
+
 function mergeMessages(current: DirectMessage[], incoming: DirectMessage[]) {
   const map = new Map(current.map((message) => [message.id, message]));
   for (const message of incoming) map.set(message.id, message);
@@ -141,6 +150,8 @@ function Thread({ conversationId, onBack }: { conversationId: string; onBack: ()
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<PendingMessage[]>([]);
+  const { online } = useOffline();
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const lastIncoming = useRef<string | null>(null);
@@ -177,6 +188,7 @@ function Thread({ conversationId, onBack }: { conversationId: string; onBack: ()
     setHasMore(false);
     setLoaded(false);
     setDraft("");
+    setPending([]);
     lastIncoming.current = null;
     stickToBottom.current = true;
     void refresh();
@@ -187,7 +199,7 @@ function Thread({ conversationId, onBack }: { conversationId: string; onBack: ()
   useEffect(() => {
     const element = listRef.current;
     if (element && stickToBottom.current) element.scrollTop = element.scrollHeight;
-  }, [messages]);
+  }, [messages, pending]);
 
   const loadOlder = useAction(async () => {
     const oldest = messages[0];
@@ -203,20 +215,49 @@ function Thread({ conversationId, onBack }: { conversationId: string; onBack: ()
     });
   });
 
-  const send = useAction((body: string) => api.messaging.send(conversationId, body), {
-    onSuccess: (message) => {
-      stickToBottom.current = true;
+  /**
+   * Envoi : le message reste « en cours d'envoi » tant que le serveur n'a pas
+   * confirmé. En cas d'échec, il est marqué « non envoyé » avec possibilité de
+   * réessayer. Si la réponse est perdue (coupure réseau), on relit la conversation
+   * avant de proposer un nouvel essai, pour ne pas créer de doublon.
+   */
+  async function deliver(item: PendingMessage) {
+    stickToBottom.current = true;
+    setPending((current) => [...current.filter((entry) => entry.tempId !== item.tempId), { ...item, status: "sending", error: "" }]);
+    const attemptAt = Date.now();
+    try {
+      const message = await api.messaging.send(conversationId, item.body);
       setMessages((current) => mergeMessages(current, [message]));
-      setDraft("");
+      setPending((current) => current.filter((entry) => entry.tempId !== item.tempId));
       invalidate("conversations");
-    },
-  });
+    } catch (caught) {
+      const status = caught instanceof ApiError ? caught.status : 0;
+      if (!status || status >= 500) {
+        // Résultat incertain : vérifier si le serveur a tout de même enregistré le message.
+        const page = await api.messaging.messages(conversationId).catch(() => null);
+        if (page) {
+          setMessages((current) => mergeMessages(current, page.results));
+          const delivered = page.results.some(
+            (message) => message.is_mine && message.body === item.body && new Date(message.created_at).getTime() >= attemptAt - 60_000,
+          );
+          if (delivered) {
+            setPending((current) => current.filter((entry) => entry.tempId !== item.tempId));
+            return;
+          }
+        }
+      }
+      setPending((current) =>
+        current.map((entry) => (entry.tempId === item.tempId ? { ...entry, status: "failed", error: errorMessage(caught, "Message non envoyé.") } : entry)),
+      );
+    }
+  }
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const body = draft.trim();
-    if (!body || send.busy) return;
-    void send.run(body);
+    if (!body || !online) return;
+    setDraft("");
+    void deliver({ tempId: `tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`, body, status: "sending", error: "" });
   }
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -316,12 +357,45 @@ function Thread({ conversationId, onBack }: { conversationId: string; onBack: ()
             ))}
           </>
         )}
+        {pending.length > 0 && (
+          <div className="mt-2 space-y-2">
+            {pending.map((item) => (
+              <div key={item.tempId} className="flex flex-col items-end gap-1">
+                <div className={`max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 sm:max-w-[70%] ${item.status === "failed" ? "border border-danger-600/40 bg-danger-50 text-ink" : "bg-brand-600/70 text-white"}`}>
+                  <p className="text-base break-words whitespace-pre-wrap">{item.body}</p>
+                  <p className={`mt-0.5 flex items-center justify-end gap-1 text-2xs ${item.status === "failed" ? "text-danger-600" : "text-white/80"}`}>
+                    <Icon name={item.status === "failed" ? "alert" : "clock"} size={13} />
+                    {item.status === "failed" ? "Non envoyé" : "Envoi en cours…"}
+                  </p>
+                </div>
+                {item.status === "failed" && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-danger-600">{item.error}</span>
+                    <Button size="sm" variant="ghost" icon="refresh" disabled={!online} onClick={() => void deliver(item)}>
+                      Réessayer
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPending((current) => current.filter((entry) => entry.tempId !== item.tempId))}>
+                      Abandonner
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       <form onSubmit={submit} className="border-t border-line bg-surface p-3 sm:px-4">
-        {(send.error || (loadError && messages.length > 0)) && (
-          <p className="mb-2 text-sm text-danger-600" role="alert">
-            {send.error || "Actualisation impossible pour le moment. Nouvel essai automatique."}
+        {!online ? (
+          <p className="mb-2 flex items-center gap-1.5 text-sm text-warning-600" role="status">
+            <Icon name="wifiOff" size={15} /> Hors connexion : l'envoi reprendra quand la connexion sera rétablie. Les messages ne sont pas conservés sur l'appareil.
           </p>
+        ) : (
+          loadError &&
+          messages.length > 0 && (
+            <p className="mb-2 text-sm text-danger-600" role="alert">
+              Actualisation impossible pour le moment. Nouvel essai automatique.
+            </p>
+          )
         )}
         <div className="flex items-end gap-2">
           <label htmlFor="message-body" className="sr-only">
@@ -337,7 +411,7 @@ function Thread({ conversationId, onBack }: { conversationId: string; onBack: ()
             placeholder="Écrire un message…"
             className="ui-input ui-textarea max-h-40 min-h-[42px] flex-1 resize-none py-2.5"
           />
-          <Button type="submit" variant="primary" icon="send" loading={send.busy} disabled={!draft.trim()} aria-label="Envoyer le message">
+          <Button type="submit" variant="primary" icon="send" disabled={!draft.trim() || !online} aria-label="Envoyer le message">
             <span className="max-sm:sr-only">Envoyer</span>
           </Button>
         </div>

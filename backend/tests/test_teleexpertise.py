@@ -259,3 +259,17 @@ def test_specialists_directory(client_for, sage_femme, gynecologue, admin_a, pat
     assert client_for(gynecologue).get(f"{URL}specialists/").status_code == 403
     assert client_for(admin_a).get(f"{URL}specialists/").status_code == 403
     assert client_for(patient_user).get(f"{URL}specialists/").status_code == 403
+
+
+def test_list_filters_urgency_order_and_context(client_for, sage_femme, patient):
+    c = client_for(sage_femme)
+    routine = submit(c, draft(c, patient, priority="routine"))
+    emergency = submit(c, draft(c, patient, priority="emergency"))
+    ordered = [r["id"] for r in c.get(URL, {"ordering": "urgency"}).json()["results"]]
+    assert ordered[0] == emergency["id"] and routine["id"] in ordered
+    only = c.get(URL, {"priority": "emergency,urgent"}).json()["results"]
+    assert [r["id"] for r in only] == [emergency["id"]]
+    item = c.get(f"{URL}{emergency['id']}/").json()
+    assert item["patient_record_number"] == patient.record_number
+    assert item["requester_name"] == "Test sage_femme"
+    assert item["requester_structure_name"] == patient.structure.name

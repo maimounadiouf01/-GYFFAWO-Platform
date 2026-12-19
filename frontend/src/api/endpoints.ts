@@ -92,8 +92,14 @@ export const api = {
   },
 
   patients: {
-    list: (query: { search?: string; page?: number; page_size?: number }) =>
-      http.get<Page<Patient>>("/patients/", query),
+    list: (query: {
+      search?: string;
+      ordering?: "last_name" | "-last_name" | "record_number" | "created_at" | "-created_at" | "updated_at" | "-updated_at";
+      account?: "true" | "false";
+      origin?: "own" | "shared";
+      page?: number;
+      page_size?: number;
+    }) => http.get<Page<Patient>>("/patients/", query),
     get: (patientId: UUID) => http.get<Patient>(`/patients/${id(patientId)}/`),
     create: (
       body: Editable<
@@ -244,7 +250,7 @@ export const api = {
   },
 
   tele: {
-    list: (query: { scope?: "pool" | "mine"; status?: string; patient?: UUID; page?: number }) =>
+    list: (query: { scope?: "pool" | "mine"; status?: string; priority?: string; ordering?: "urgency"; patient?: UUID; page?: number }) =>
       http.get<Page<TeleListItem>>("/teleexpertise/requests/", query),
     get: (requestId: UUID) => http.get<TeleListItem>(`/teleexpertise/requests/${id(requestId)}/`),
     /** Spécialistes sollicitables nommément (soignants demandeurs uniquement). */

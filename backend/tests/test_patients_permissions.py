@@ -142,3 +142,27 @@ def test_consents_history(client_for, sage_femme, patient):
         == 400
     )
     assert len(c.get(url).json()) == 1
+
+
+def test_list_ordering_and_filters(client_for, sage_femme, patient, linked_patient):
+    from apps.patients.models import Patient
+
+    c = client_for(sage_femme)
+    other = Patient.objects.create(
+        structure=patient.structure, first_name="Zoé", last_name="Ba", created_by=sage_femme
+    )
+    names = [p["last_name"] for p in c.get(URL, {"ordering": "last_name"}).json()["results"]]
+    assert names == sorted(names)
+    newest = c.get(URL, {"ordering": "-created_at"}).json()["results"][0]
+    assert newest["id"] == str(other.pk)
+    with_account = c.get(URL, {"account": "true"}).json()["results"]
+    assert [p["id"] for p in with_account] == [str(patient.pk)]
+    assert c.get(URL, {"origin": "shared"}).json()["count"] == 0
+    assert c.get(URL, {"origin": "own"}).json()["count"] == 2
+
+
+def test_other_structure_cannot_open_record_by_id(client_for, sage_femme_b, patient):
+    c = client_for(sage_femme_b)
+    assert c.get(f"{URL}{patient.pk}/").status_code == 404
+    assert c.get(f"/api/v1/patients/{patient.pk}/record/").status_code in (403, 404)
+    assert c.patch(f"{URL}{patient.pk}/", {"phone": "1", "version": 1}).status_code in (403, 404)

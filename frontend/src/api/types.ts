@@ -434,7 +434,11 @@ export interface TeleRequest {
   consultation: UUID | null;
   requester_id: UUID;
   requester_structure_id: UUID;
+  requester_structure_name: string;
+  requester_name: string | null;
+  patient_record_number: string;
   specialist: UUID | null;
+  specialist_name: string | null;
   mode: TeleMode;
   priority: TelePriority;
   status: TeleStatus;

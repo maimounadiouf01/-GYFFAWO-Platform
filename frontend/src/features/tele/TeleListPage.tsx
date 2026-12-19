@@ -1,12 +1,16 @@
-/** Demandes de téléexpertise / téléassistance (`/teleexpertise/requests/`). */
+/**
+ * Demandes de téléexpertise / téléassistance (`/teleexpertise/requests/`).
+ * Filtres serveur (statut, urgence), tri « urgentes d'abord », actualisation
+ * automatique. En file commune, le spécialiste ne voit ni identité ni résumé.
+ */
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
-import { useQuery } from "../../api/hooks";
+import { usePolling, useQuery } from "../../api/hooks";
 import { isPoolItem, type TeleListItem, type TeleStatus } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { useUser } from "../../auth/AuthContext";
-import { Badge, ButtonLink, Card, DataTable, EmptyState, ErrorState, Notice, PageHeader, Pagination, SelectField, Skeleton, Tabs } from "../../components/ui";
+import { Badge, ButtonLink, Card, DataTable, EmptyState, ErrorState, FilterBar, Notice, PageHeader, Pagination, SelectField, Skeleton, Tabs } from "../../components/ui";
 import { formatDate, formatDateTime, formatRelative, fullName } from "../../lib/format";
 import { TELE_MODE_LABELS, TELE_PRIORITY, TELE_STATUS } from "../../lib/labels";
 import { isFieldClinician, isSpecialist } from "../../lib/roles";
@@ -20,10 +24,17 @@ export function TeleListPage() {
   const [status, setStatus] = useState<TeleStatus | "">("");
   const navigate = useNavigate();
   const isPoolScope = specialist && scope === "pool";
+  const [priority, setPriority] = useState("");
+  const [ordering, setOrdering] = useState<"" | "urgency">(specialist ? "urgency" : "");
   const [page, setPage] = useState(1);
-  const query = useQuery(() => api.tele.list({ scope, status: status || undefined, page }), [scope, status, page], { tags: ["tele"] });
+  const query = useQuery(
+    () => api.tele.list({ scope, status: status || undefined, priority: priority || undefined, ordering: ordering || undefined, page }),
+    [scope, status, priority, ordering, page],
+    { tags: ["tele"] },
+  );
+  usePolling(query.reload, 60_000);
   const results = query.data?.results ?? [];
-  const names = usePatients(results.filter((item) => !isPoolItem(item)).map((item) => (isPoolItem(item) ? null : item.patient)));
+  const names = usePatients(results.map((item) => (isPoolItem(item) ? null : item.patient)));
 
   return (
     <div className="space-y-5">
@@ -60,8 +71,8 @@ export function TeleListPage() {
         <Notice tone="info">L'identité et le résumé clinique ne sont visibles qu'après prise en charge de la demande.</Notice>
       )}
       <Card padded={false}>
-        {!(specialist && scope === "pool") && (
-          <div className="ui-filters">
+        <FilterBar active={[status, priority].filter(Boolean).length}>
+          {!isPoolScope && (
             <SelectField
               label="Statut"
               value={status}
@@ -72,8 +83,30 @@ export function TeleListPage() {
               placeholder="Tous les statuts"
               options={Object.entries(TELE_STATUS).map(([key, value]) => [key, value.label])}
             />
-          </div>
-        )}
+          )}
+          <SelectField
+            label="Urgence"
+            value={priority}
+            onChange={(event) => {
+              setPriority(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Toutes"
+            options={Object.entries(TELE_PRIORITY).map(([key, value]) => [key, value.label])}
+          />
+          <SelectField
+            label="Trier par"
+            value={ordering}
+            onChange={(event) => {
+              setOrdering(event.target.value as "" | "urgency");
+              setPage(1);
+            }}
+            options={[
+              ["urgency", "Urgentes d'abord"],
+              ["", "Plus récentes d'abord"],
+            ]}
+          />
+        </FilterBar>
         {query.error ? (
           <ErrorState error={query.error} onRetry={query.reload} />
         ) : !query.data ? (
@@ -107,11 +140,29 @@ export function TeleListPage() {
                   header: specialist && scope === "pool" ? "Structure" : "Patiente",
                   label: isPoolScope ? "Structure" : "Patiente / structure",
                   cell: (item) => (
-                    <span className="block min-w-0 truncate">
-                      {isPoolItem(item) ? item.requester_structure_name : fullName(names[item.patient] ?? undefined) || "Patiente"}
-                    </span>
+                    isPoolItem(item) ? (
+                      <span className="block min-w-0 truncate">{item.requester_structure_name}</span>
+                    ) : (
+                      <span className="block min-w-0">
+                        <span className="block truncate">{fullName(names[item.patient] ?? undefined) || "Patiente"}</span>
+                        <span className="block font-mono text-xs text-ink-muted">Dossier {item.patient_record_number}</span>
+                        <span className="block truncate text-xs text-ink-muted">{item.requester_structure_name}</span>
+
+                      </span>
+                    )
                   ),
                 },
+                ...(isPoolScope
+                    ? []
+                    : [
+                        {
+                          key: "people",
+                          header: specialist ? "Demandeur" : "Spécialiste",
+                          hideBelow: "xl" as const,
+                          cell: (item: TeleListItem) =>
+                            isPoolItem(item) ? "—" : (specialist ? item.requester_name : item.specialist_name) ?? <span className="text-ink-muted">Non attribué</span>,
+                        },
+                      ]),
                 {
                   key: "date",
                   header: "Soumise",

@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Case, IntegerField, Value, When
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -27,8 +28,11 @@ class TeleexpertiseRequestViewSet(
 ):
     """Demandes de téléexpertise / téléassistance.
 
-    Filtres : `?status=`, `?patient=`, `?scope=pool` (spécialiste : file d'attente)
+    Filtres : `?status=` (une ou plusieurs valeurs séparées par des virgules),
+    `?priority=` (idem), `?patient=`, `?scope=pool` (spécialiste : file d'attente)
     ou `?scope=mine` (spécialiste : demandes assignées).
+    Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
+    défaut, la plus récemment soumise d'abord.
     """
 
     serializer_class = s.TeleexpertiseRequestSerializer
@@ -37,10 +41,14 @@ class TeleexpertiseRequestViewSet(
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        qs = policies.visible_requests(self.request.user).select_related("requester_structure")
+        qs = policies.visible_requests(self.request.user).select_related(
+            "requester_structure", "patient", "requester", "specialist"
+        )
         params = self.request.query_params
         if params.get("status"):
-            qs = qs.filter(status=params["status"])
+            qs = qs.filter(status__in=[v for v in params["status"].split(",") if v])
+        if params.get("priority"):
+            qs = qs.filter(priority__in=[v for v in params["priority"].split(",") if v])
         if params.get("patient"):
             if not is_uuid(params["patient"]):
                 raise ValidationError({"patient": ["UUID invalide."]})
@@ -49,6 +57,14 @@ class TeleexpertiseRequestViewSet(
             qs = qs.filter(specialist__isnull=True, status=R.Status.SUBMITTED)
         elif params.get("scope") == "mine":
             qs = qs.filter(specialist=self.request.user)
+        if params.get("ordering") == "urgency":
+            rank = Case(
+                When(priority=R.Priority.EMERGENCY, then=Value(0)),
+                When(priority=R.Priority.URGENT, then=Value(1)),
+                default=Value(2),
+                output_field=IntegerField(),
+            )
+            return qs.annotate(urgency=rank).order_by("urgency", "submitted_at", "created_at")
         return qs.order_by("-submitted_at", "-created_at")
 
     def _serialize(self, obj):
