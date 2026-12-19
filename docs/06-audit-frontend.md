@@ -515,3 +515,26 @@ Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune l
 - Backend 183 tests réussis. OpenAPI validé sans avertissement.
 - Frontend : `tsc` 0 erreur, Vitest 26/26, build OK.
 - Audit visuel : 260 contrôles sur 6 largeurs et 5 profils, sans débordement.
+
+## 14. Étape 4 — dossier patiente et tableau de bord sage-femme
+
+**Constats**
+- La synthèse du dossier n'affichait pas les examens récents, pourtant renvoyés par `/patients/{id}/record/` (`recent_exams`).
+- « Terme prévu » restait vide lorsque seule la DDR était saisie.
+- Aucun accès aux rendez-vous depuis le dossier.
+- `/appointments/` trie par défaut du plus lointain au plus proche (`-slot`) : avec une pagination, les listes « à venir » (tableau de bord, espace patiente) pouvaient omettre les rendez-vous les plus proches.
+- Tableau de bord : le compteur « Demandes en attente » ne comptait pas les demandes d'avis en attente d'un spécialiste, ce qui prêtait à confusion.
+
+**Modifications (frontend uniquement, aucun contrat API modifié)**
+- Synthèse du dossier :
+  - cartes « Derniers examens » et « Prochains rendez-vous » ;
+  - action « Fixer » qui réutilise la fenêtre existante, patiente présélectionnée ;
+  - motif des orientations, avec un lien vers la section.
+- Terme estimé (DDR + 280 j, règle de Naegele), affiché et libellé comme tel uniquement si aucun terme n'a été saisi.
+- Rendez-vous à venir demandés avec `ordering=date` (dossier, tableau de bord soignant, espace patiente).
+- Tableau de bord soignant :
+  - compteur renommé « Actions en attente » (rendez-vous, déclarations, retours d'avis) ;
+  - nombre de demandes actives et de demandes chez un spécialiste ;
+  - nom de la patiente sur chaque demande d'avis.
+
+**Vérifications** : `tsc` sans erreur, Vitest 26/26, build OK. Audit visuel sage-femme 110/110 et patiente 48/48, sans débordement. Captures du dossier à 1440 et 390 px et de la fenêtre de rendez-vous relues.

@@ -148,7 +148,7 @@ function TaskPanel({ tasks, loading, error, onRetry }: { tasks: Task[]; loading:
 const PRIORITY_RANK: Record<TelePriority, number> = { emergency: 0, urgent: 1, routine: 2 };
 const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, warning: 1, info: 2 };
 
-function TeleRow({ item, showActivity = false }: { item: TeleListItem; showActivity?: boolean }) {
+function TeleRow({ item, showActivity = false, patientName }: { item: TeleListItem; showActivity?: boolean; patientName?: string }) {
   const when = showActivity && !isPoolItem(item) ? item.updated_at : item.submitted_at;
   return (
     <li key={item.id}>
@@ -156,7 +156,7 @@ function TeleRow({ item, showActivity = false }: { item: TeleListItem; showActiv
         <span className="min-w-0">
           <span className="ui-row-title">{item.reason}</span>
           <span className="ui-row-meta">
-            {TELE_MODE_LABELS[item.mode]}
+            {patientName ?? TELE_MODE_LABELS[item.mode]}
             {isPoolItem(item) ? ` · ${item.requester_structure_name}` : ""} · {formatRelative(when) || "non soumise"}
           </span>
         </span>
@@ -177,7 +177,7 @@ export function ClinicianHome() {
   const user = useUser();
   const patients = useQuery(() => api.patients.list({ page_size: 1 }), [], { tags: ["patients"] });
   const consultations = useQuery(() => api.care.consultations.list({ page_size: 50 }), [], { tags: ["consultations"] });
-  const appointments = useQuery(() => api.appointments.list({ upcoming: "true", page_size: 50 }), [], { tags: ["appointments"] });
+  const appointments = useQuery(() => api.appointments.list({ upcoming: "true", ordering: "date", page_size: 50 }), [], { tags: ["appointments"] });
   const requests = useQuery(() => api.appointments.list({ status: "requested", page_size: 1 }), [], { tags: ["appointments"] });
   const alerts = useQuery(() => api.alerts.list({ state: "open", page_size: 50 }), [], { tags: ["alerts"] });
   const reports = useQuery(() => api.care.selfReports.list({ reviewed: "false" }), [], { tags: ["self-reports"] });
@@ -197,6 +197,7 @@ export function ClinicianHome() {
     .sort((a, b) => ((isPoolItem(b) ? b.submitted_at : b.updated_at) ?? "").localeCompare((isPoolItem(a) ? a.submitted_at : a.updated_at) ?? ""));
   const opinionsToClose = activeTele.filter((item) => item.status === "answered").length;
   const infoRequested = activeTele.filter((item) => item.status === "info_requested").length;
+  const awaitingSpecialist = activeTele.filter((item) => item.status === "submitted" || item.status === "accepted").length;
 
   // Dossiers à surveiller : patientes ayant des alertes ouvertes, la plus grave en premier.
   const byPatient = new Map<string, { patient: string; worst: MedicalAlert; count: number }>();
@@ -215,6 +216,7 @@ export function ClinicianHome() {
     ...attention.map((item) => item.patient),
     ...nextAppointments.map((item) => item.patient),
     ...recent.slice(0, 5).map((item) => item.patient),
+    ...activeTele.slice(0, 5).flatMap((item) => (isPoolItem(item) ? [] : [item.patient])),
   ]);
   const patientName = (id: string | null | undefined, fallback = "Patiente") => (id && fullName(names[id] ?? undefined)) || fallback;
 
@@ -276,7 +278,7 @@ export function ClinicianHome() {
           tone={criticalCount ? "danger" : alerts.data?.count ? "warning" : "success"}
           to="/alertes"
         />
-        <StatCard label="Demandes en attente" value={pendingTotal} hint="Rendez-vous, déclarations, avis" icon="inbox" tone="info" />
+        <StatCard label="Actions en attente" value={pendingTotal} hint="Rendez-vous, déclarations, retours d'avis" icon="inbox" tone={typeof pendingTotal === "number" && pendingTotal > 0 ? "info" : "success"} />
       </StatGrid>
 
       {/* Sur mobile et tablette, ce qui demande une action passe avant le détail. */}
@@ -373,14 +375,14 @@ export function ClinicianHome() {
           <div className="hidden xl:block">{taskPanel}</div>
           <ListCard
             title="Échanges avec les spécialistes"
-            subtitle="Demandes d'avis actives, dernière activité en premier"
+            subtitle={tele.data ? `${activeTele.length} demande(s) active(s) · ${awaitingSpecialist} chez un spécialiste` : "Demandes d'avis actives, dernière activité en premier"}
             icon="stethoscope"
             link={{ to: "/teleexpertise", label: "Toutes" }}
             query={tele}
             items={activeTele.slice(0, 5)}
             empty="Aucune demande d'avis en cours"
             emptyIcon="stethoscope"
-            render={(item) => <TeleRow key={item.id} item={item} showActivity />}
+            render={(item) => <TeleRow key={item.id} item={item} showActivity patientName={isPoolItem(item) ? undefined : patientName(item.patient)} />}
           />
         </div>
       </div>

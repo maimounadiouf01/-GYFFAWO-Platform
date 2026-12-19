@@ -107,9 +107,10 @@ function RequestModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ScheduleModal({ onClose }: { onClose: () => void }) {
+/** Soignant : fixe un rendez-vous ; `initialPatient` pré-sélectionne la patiente (depuis son dossier). */
+export function ScheduleModal({ onClose, initialPatient = null }: { onClose: () => void; initialPatient?: Patient | null }) {
   const toast = useToast();
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<Patient | null>(initialPatient);
   const [id] = useState(newId);
   const action = useAction((body: { patient: string; scheduled_start: string; reason: string }) => api.appointments.schedule({ id, ...body }), {
     invalidates: TAGS,

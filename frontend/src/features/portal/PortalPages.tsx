@@ -95,7 +95,7 @@ export function PatientHome() {
   const user = useUser();
   const linked = Boolean(user.patient_id);
   const record = useQuery(() => api.portal.record(), [], { enabled: linked, tags: ["portal"] });
-  const appointments = useQuery(() => api.appointments.list({ upcoming: "true", page_size: 20 }), [], { tags: ["appointments"] });
+  const appointments = useQuery(() => api.appointments.list({ upcoming: "true", ordering: "date", page_size: 20 }), [], { tags: ["appointments"] });
   const notifications = useQuery(() => api.notifications.list({ page_size: 5 }), [], { tags: ["notifications"] });
   const reports = useQuery(() => api.portal.selfReports(), [], { enabled: linked, tags: ["portal-reports"] });
 

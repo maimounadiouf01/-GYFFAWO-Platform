@@ -130,6 +130,17 @@ export function gestationalAge(lmp: string | null | undefined, at: Date = new Da
   return { weeks: Math.floor(diff / 7), days: diff % 7 };
 }
 
+/**
+ * Terme estimé par la règle de Naegele (DDR + 280 jours), au format AAAA-MM-JJ.
+ * Indicatif : n'est affiché que si aucun terme n'a été saisi par un soignant.
+ */
+export function estimatedDueDate(lmp: string | null | undefined): string | null {
+  if (!lmp) return null;
+  const date = parseDateOnly(lmp);
+  date.setDate(date.getDate() + 280);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** Nombre décimal d'un champ de formulaire (vide → null). */
 export function numberOrNull(value: FormDataEntryValue | null | undefined): number | null {
   if (value === null || value === undefined) return null;

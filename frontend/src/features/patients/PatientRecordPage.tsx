@@ -7,18 +7,21 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
+import { useQuery } from "../../api/hooks";
 import { isApiError } from "../../api/client";
 import type { Patient, RecordOverview } from "../../api/types";
 import { useUser } from "../../auth/AuthContext";
 import { Icon, type IconName } from "../../components/Icon";
 import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, DescriptionList, EmptyState, ErrorState, Notice, PageHeader, Skeleton } from "../../components/ui";
-import { ageFrom, formatDate, formatDateTime, formatRelative, gestationalAge } from "../../lib/format";
+import { ageFrom, estimatedDueDate, formatDate, formatDateTime, formatRelative, formatTime, gestationalAge } from "../../lib/format";
 import {
   ALERT_SEVERITY,
   ANTECEDENT_LABELS,
+  APPOINTMENT_STATUS,
   BLOOD_GROUP_LABELS,
   CONSULTATION_KIND_LABELS,
   CONSULTATION_STATUS,
+  EXAM_CATEGORY_LABELS,
   REFERRAL_DECISION_LABELS,
   REFERRAL_STATE,
   RHESUS_LABELS,
@@ -28,6 +31,7 @@ import {
 } from "../../lib/labels";
 import { canWriteRecords, isFieldClinician } from "../../lib/roles";
 import { useCachedQuery } from "../../offline/OfflineContext";
+import { ScheduleModal } from "../appointments/AppointmentsPage";
 import { HistoryButton } from "../shared/Revisions";
 import { PatientFormModal } from "./PatientForm";
 import { AccessSection, DocumentSection, TimelineSection } from "./RecordExtras";
@@ -202,9 +206,60 @@ function IdentitySection({ patient, canWrite, onEdit }: { patient: Patient; canW
   );
 }
 
-function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Tab) => void }) {
+/**
+ * Prochains rendez-vous de la patiente (soignants de terrain uniquement : le filtre
+ * `patient` de `/appointments/` reste borné au périmètre par le serveur).
+ */
+function UpcomingAppointments({ patient }: { patient: Patient }) {
+  const [scheduling, setScheduling] = useState(false);
+  const query = useQuery(() => api.appointments.list({ patient: patient.id, upcoming: "true", ordering: "date", page_size: 3 }), [patient.id], { tags: ["appointments"] });
+  const items = (query.data?.results ?? [])
+    .filter((item) => item.status === "confirmed" || item.status === "requested")
+    .sort((x, y) => (x.scheduled_start ?? x.requested_start).localeCompare(y.scheduled_start ?? y.requested_start));
+  return (
+    <Card>
+      <CardHeader
+        title="Prochains rendez-vous"
+        icon="calendar"
+        actions={
+          <Button size="sm" variant="ghost" icon="plus" onClick={() => setScheduling(true)}>
+            Fixer
+          </Button>
+        }
+      />
+      {query.error ? (
+        <ErrorState error={query.error} onRetry={query.reload} />
+      ) : !query.data ? (
+        <Skeleton lines={2} />
+      ) : items.length ? (
+        <ul className="divide-y divide-line">
+          {items.map((item) => {
+            const start = item.scheduled_start ?? item.requested_start;
+            return (
+              <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="min-w-0">
+                  <span className="block text-base font-medium">
+                    {formatDate(start)} à {formatTime(start)}
+                  </span>
+                  <span className="block truncate text-sm text-ink-muted">{item.reason || "Motif non précisé"}</span>
+                </span>
+                <Badge tone={APPOINTMENT_STATUS[item.status].tone}>{APPOINTMENT_STATUS[item.status].label}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-base text-ink-muted">Aucun rendez-vous à venir.</p>
+      )}
+      {scheduling && <ScheduleModal initialPatient={patient} onClose={() => setScheduling(false)} />}
+    </Card>
+  );
+}
+
+function Overview({ record, patient, canWrite, onOpen }: { record: RecordOverview; patient: Patient; canWrite: boolean; onOpen: (tab: Tab) => void }) {
   const pregnancy = record.ongoing_pregnancy;
   const ga = gestationalAge(pregnancy?.last_menstrual_period);
+  const indicativeTerm = pregnancy && !pregnancy.estimated_due_date ? estimatedDueDate(pregnancy.last_menstrual_period) : null;
   const vitals = record.latest_vital_signs[0];
   return (
     <div className="grid gap-5 min-[1400px]:grid-cols-2">
@@ -227,7 +282,9 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
           <DescriptionList
             items={[
               { label: "Âge gestationnel (indicatif)", value: ga ? `${ga.weeks} SA + ${ga.days} j` : "—" },
-              { label: "Terme prévu", value: formatDate(pregnancy.estimated_due_date) },
+              pregnancy.estimated_due_date || !indicativeTerm
+                ? { label: "Terme prévu", value: formatDate(pregnancy.estimated_due_date), empty: !pregnancy.estimated_due_date }
+                : { label: "Terme estimé (DDR + 280 j)", value: formatDate(indicativeTerm) },
               { label: "DDR", value: formatDate(pregnancy.last_menstrual_period) },
               { label: "Gestité / parité", value: `G${pregnancy.gravidity ?? "?"} P${pregnancy.parity ?? "?"}` },
             ]}
@@ -283,6 +340,24 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
         )}
       </Card>
       <Card>
+        <CardHeader title="Derniers examens" icon="flask" actions={<Button size="sm" variant="ghost" onClick={() => onOpen("examens")}>Tous</Button>} />
+        {record.recent_exams.length ? (
+          <ul className="divide-y divide-line">
+            {record.recent_exams.map((item) => (
+              <li key={item.id} className="py-2.5">
+                <p className="text-base font-medium">
+                  {item.name} <span className="text-sm font-normal text-ink-muted">· {EXAM_CATEGORY_LABELS[item.category]} · {formatDate(item.performed_on)}</span>
+                </p>
+                <p className="line-clamp-2 text-sm text-ink-muted">{item.result || "Résultat non renseigné"}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-base text-ink-muted">Aucun examen enregistré.</p>
+        )}
+      </Card>
+      {canWrite && <UpcomingAppointments patient={patient} />}
+      <Card>
         <CardHeader title="Consultations récentes" icon="clipboard" actions={<Button size="sm" variant="ghost" onClick={() => onOpen("consultations")}>Toutes</Button>} />
         {record.recent_consultations.length ? (
           <ul className="divide-y divide-line">
@@ -323,7 +398,11 @@ function Overview({ record, onOpen }: { record: RecordOverview; onOpen: (tab: Ta
           <ul className="space-y-2 text-base">
             {record.open_referrals.map((item) => (
               <li key={item.id}>
-                {REFERRAL_DECISION_LABELS[item.decision]} <Badge tone={REFERRAL_STATE[item.state].tone}>{REFERRAL_STATE[item.state].label}</Badge>
+                <button type="button" onClick={() => onOpen("orientations")} className="text-left font-medium text-brand-700 hover:underline">
+                  {REFERRAL_DECISION_LABELS[item.decision]}
+                </button>{" "}
+                <Badge tone={REFERRAL_STATE[item.state].tone}>{REFERRAL_STATE[item.state].label}</Badge>
+                {item.reason && <span className="block line-clamp-1 text-sm text-ink-muted">{item.reason}</span>}
               </li>
             ))}
             {record.open_teleexpertise_requests.map((item) => (
@@ -483,7 +562,7 @@ export function PatientRecordPage() {
           ) : (
             <>
               {tab === "synthese" &&
-                (record.error ? <ErrorState error={record.error} onRetry={record.reload} /> : record.data ? <Overview record={record.data} onOpen={setTab} /> : <Skeleton lines={6} />)}
+                (record.error ? <ErrorState error={record.error} onRetry={record.reload} /> : record.data ? <Overview record={record.data} patient={data} canWrite={canWrite} onOpen={setTab} /> : <Skeleton lines={6} />)}
               {tab === "identite" && <IdentitySection patient={data} canWrite={canWrite} onEdit={() => setEditing(true)} />}
               {tab === "grossesse" && <PregnancySection patientId={patientId} canWrite={canWrite} />}
               {tab === "consultations" && <ConsultationSection patientId={patientId} canWrite={canWrite} />}
