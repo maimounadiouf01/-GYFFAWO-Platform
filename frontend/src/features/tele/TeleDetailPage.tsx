@@ -436,7 +436,13 @@ function Conversation({ request, isRequester, isAssigned }: { request: TeleReque
           </FormActions>
         </form>
       ) : (
-        <p className="mt-3 text-sm text-ink-muted">Les échanges sont ouverts une fois la demande prise en charge, jusqu'à sa clôture.</p>
+        <p className="mt-3 text-sm text-ink-muted">
+          {request.status === "closed" || request.status === "cancelled"
+            ? "Demande terminée : les échanges sont conservés en lecture seule."
+            : open
+              ? "Seuls le demandeur et le spécialiste en charge peuvent écrire dans cet échange."
+              : "Les échanges s'ouvrent une fois la demande prise en charge, jusqu'à sa clôture."}
+        </p>
       )}
     </Card>
   );

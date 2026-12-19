@@ -77,3 +77,19 @@ def test_staff_cancellation_requires_reason_and_history(client_for, sage_femme, 
 def test_history_is_scoped(client_for, sage_femme, sage_femme_b, patient):
     appt = _create(client_for(sage_femme), patient, 3)
     assert client_for(sage_femme_b).get(f"{URL}{appt['id']}/history/").status_code == 404
+
+
+def test_patient_sees_appointment_fixed_before_account_link(
+    client_for, sage_femme, patient, patient_user, second_patient
+):
+    """Un rendez-vous fixé avant la liaison du compte reste visible après liaison."""
+    item = _create(client_for(sage_femme), patient, 4, "CPN")
+    _create(client_for(sage_femme), second_patient, 5, "Autre patiente")
+    pc = client_for(patient_user)
+    assert pc.get(URL).json()["count"] == 0  # compte non relié : rien
+
+    patient.user = patient_user
+    patient.save(update_fields=["user"])
+    listed = pc.get(URL, {"upcoming": "true"}).json()["results"]
+    assert [a["id"] for a in listed] == [item["id"]]  # le sien seulement
+    assert pc.get(f"{URL}{item['id']}/").status_code == 200

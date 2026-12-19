@@ -174,7 +174,9 @@ class AppointmentViewSet(
     def _scope(self):
         user = self.request.user
         if user.role == Role.PATIENTE:
-            return Appointment.objects.filter(patient_account=user)
+            # Rendez-vous demandés par la patiente, et ceux fixés sur son dossier, y compris
+            # avant la liaison de son compte (patient_account vide à la création).
+            return Appointment.objects.filter(Q(patient_account=user) | Q(patient__user=user))
         return Appointment.objects.filter(structure_id=user.structure_id)
 
     def _filter(self, qs):
@@ -284,9 +286,12 @@ class AppointmentViewSet(
         return Response(AppointmentSerializer(appointment).data, status=201)
 
     def _notify_patient(self, appointment, title):
-        if appointment.patient_account_id:
+        account = appointment.patient_account or (
+            appointment.patient.user if appointment.patient_id else None
+        )
+        if account is not None:
             notifications.notify(
-                [appointment.patient_account],
+                [account],
                 kind=notifications.Kind.APPOINTMENT,
                 title=title,
                 resource_type=ENTITY,

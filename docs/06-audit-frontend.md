@@ -586,3 +586,67 @@ Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune l
 - Lignes de téléexpertise : nom de la patiente côté soignant, structure demandeuse côté spécialiste.
 
 **Vérifications** : `tsc` sans erreur, Vitest 26/26, build OK. Audit visuel gynécologue, admin et super-admin : 104 vérifications sans débordement. Seul échec, déjà connu : « gyn @tele : introuvable », le gynécologue de test n'ayant aucune demande à ouvrir depuis la liste par défaut.
+
+## 17. Étape 7 — parcours de bout en bout et rapport final de la refonte
+
+### 17.1 Parcours rejoués (environnement local uniquement)
+Script HTTP passant par le proxy Vite, comme le frontend, avec les comptes de test locaux. **39 vérifications sur 39 réussies** :
+- **Dossier**
+  - création par la sage-femme ;
+  - numéro généré par le serveur (`CTA001-PAT-000001`, puis `…000002`, sans doublon) ;
+  - numéro imposé par le client ignoré ;
+  - recherche par numéro.
+- **Consultation** : saisie, validation, visible dans la synthèse.
+- **Rendez-vous** : fixé depuis le dossier, listé par date croissante.
+- **Téléexpertise**
+  - création nominative et soumission après relecture ;
+  - dossier inaccessible au spécialiste avant prise en charge (404), puis lisible ;
+  - aucune écriture du spécialiste (403) ;
+  - demande et apport de compléments, avis, clôture avec décision finale, historique conservé.
+- **Notifications** : spécialiste et demandeur notifiés. Aucun texte médical (question, constantes, avis) ni nom de patiente dans les titres et corps.
+- **Cloisonnement**
+  - une autre structure reçoit 404 sur le dossier, la synthèse, la demande d'avis et la consultation, et le dossier est absent de ses recherches ;
+  - l'admin de structure n'a pas accès au contenu médical (403), mais voit la création du dossier dans son journal.
+- **Espace patiente**
+  - code de liaison à usage unique (réutilisation refusée, 409) ;
+  - dossier lisible et rendez-vous visibles ;
+  - aucun accès aux autres dossiers ni au journal (403).
+
+Captures relues après le parcours :
+- demande clôturée, frise complète ;
+- notifications de la sage-femme ;
+- espace patiente relié (1440 et 390 px) ;
+- liste des rendez-vous de la patiente.
+
+### 17.2 Anomalie trouvée et corrigée (backend)
+- **Symptôme** : une patiente ne voyait pas un rendez-vous fixé par sa structure **avant** la liaison de son compte. `patient_account` est figé à la création et restait vide.
+- **Correction** (`apps/appointments/views.py`) :
+  - la patiente voit les rendez-vous qu'elle a demandés et ceux de son propre dossier (`Q(patient_account=user) | Q(patient__user=user)`) ;
+  - la notification d'un rendez-vous fixé vise le compte relié au dossier.
+- **Portée** : la route et le format de réponse sont inchangés, aucune migration. Le périmètre reste strictement le dossier de la patiente.
+- **Test de non-régression** : `test_patient_sees_appointment_fixed_before_account_link`.
+
+### 17.3 Correction d'interface
+Le pied de la carte « Échanges » d'une demande close indique désormais que l'échange est conservé en lecture seule.
+
+### 17.4 Fonctionnalités non disponibles (non simulées)
+- Vidéo / téléassistance en direct : champs de session jamais renseignés par l'API.
+- SMS, double authentification.
+- Temps réel serveur : actualisation périodique uniquement, onglet visible.
+- Pièces jointes dans la messagerie directe.
+- Statut de dossier, photo, professionnel référent.
+- Complétude des dossiers : critères à définir.
+- Alertes automatiques par protocole.
+- Synchronisation descendante hors ligne : la consultation hors ligne se limite aux copies chiffrées déjà ouvertes, et la saisie hors ligne passe par la file `sync/push`.
+- Analyse automatisée (`ai_findings`) : non présentée.
+
+### 17.5 Vérifications finales
+- Backend : 184 tests réussis. Formatage `ruff` repris pour la ligne ajoutée.
+- Frontend : `tsc` 0 erreur, Vitest 26/26, build OK (bundle principal 372 kB, contre 514 kB avant la refonte).
+
+### 17.6 Mise en production (à réaliser par l'équipe, aucune action effectuée par l'assistant)
+1. Sauvegarde Neon.
+2. `python manage.py migrate` : migrations de la mission 4 (`structures.0002`, `audit.0003`, `notifications.0002`, `messaging.0001`) ; cette refonte n'en ajoute aucune.
+3. Contrôle des codes de structure (super-admin).
+4. Déploiement du backend, puis du frontend.
+5. Contrôle rapide des parcours ci-dessus avec de vrais comptes, sans donnée fictive.
