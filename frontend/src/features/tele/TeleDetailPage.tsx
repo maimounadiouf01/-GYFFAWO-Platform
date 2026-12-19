@@ -12,9 +12,10 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
 import { isApiError } from "../../api/client";
-import { invalidate, useAction, useQuery } from "../../api/hooks";
+import { invalidate, useAction, usePolling, useQuery } from "../../api/hooks";
 import { isPoolItem, type OpinionRecommendation, type TeleMessageKind, type TeleRequest } from "../../api/types";
 import { useUser } from "../../auth/AuthContext";
+import { Icon } from "../../components/Icon";
 import { Badge, Button, Card, CardHeader, Checkbox, ConfirmDialog, DescriptionList, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, Notice, PageHeader, SelectField, Skeleton, TextArea, TextField, useToast } from "../../components/ui";
 import { formatDate, formatDateTime, fullName } from "../../lib/format";
 import {
@@ -33,6 +34,7 @@ import {
   optionsOf,
 } from "../../lib/labels";
 import { isFieldClinician, isSpecialist } from "../../lib/roles";
+import { useOffline } from "../../offline/OfflineContext";
 import { usePatients, useStructures } from "../shared/lookups";
 
 
@@ -305,11 +307,70 @@ function OpinionModal({ request, onClose }: { request: TeleRequest; onClose: () 
   );
 }
 
+/** Rafraîchissement des échanges ouverts et de l'état de la demande (onglet visible uniquement). */
+const MESSAGES_MS = 15_000;
+const REQUEST_MS = 30_000;
+
+/** Étapes du circuit d'une demande, datées par le serveur ; l'étape en cours est mise en avant. */
+function StatusTimeline({ request }: { request: TeleRequest }) {
+  const cancelled = request.status === "cancelled";
+  const steps: { label: string; at: string | null }[] = [
+    { label: "Créée", at: request.created_at },
+    { label: "Soumise aux spécialistes", at: request.submitted_at },
+    { label: "Prise en charge", at: request.accepted_at },
+    { label: "Avis rendu", at: request.answered_at },
+  ];
+  if (cancelled) {
+    while (steps.length > 1 && !steps[steps.length - 1].at) steps.pop();
+    steps.push({ label: "Annulée", at: request.closed_at });
+  } else {
+    steps.push({ label: "Clôturée", at: request.closed_at });
+  }
+  const current = steps.findIndex((step) => !step.at);
+  return (
+    <ol className="space-y-0">
+      {steps.map((step, index) => {
+        const done = Boolean(step.at);
+        const isCurrent = index === current;
+        const last = index === steps.length - 1;
+        return (
+          <li key={step.label} className="relative flex gap-3 pb-4 last:pb-0">
+            {!last && <span aria-hidden="true" className={`absolute left-[11px] top-6 h-[calc(100%-20px)] w-px ${done ? "bg-brand-300" : "bg-line-strong"}`} />}
+            <span
+              aria-hidden="true"
+              className={`relative mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                done
+                  ? cancelled && last
+                    ? "border-danger-200 bg-danger-50 text-danger-600"
+                    : "border-brand-600 bg-brand-600 text-white"
+                  : isCurrent
+                    ? "border-brand-500 bg-brand-50 text-brand-700"
+                    : "border-line-strong bg-surface text-ink-muted"
+              }`}
+            >
+              {done ? <Icon name={cancelled && last ? "x" : "check"} size={13} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+            </span>
+            <span className="min-w-0">
+              <span className={`block text-base ${done || isCurrent ? "font-medium text-ink" : "text-ink-muted"}`}>
+                {step.label}
+                {isCurrent && <span className="sr-only"> (étape en cours)</span>}
+              </span>
+              <span className="block text-sm text-ink-muted">{done ? formatDateTime(step.at) : isCurrent ? "En attente" : "À venir"}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function Conversation({ request, isRequester, isAssigned }: { request: TeleRequest; isRequester: boolean; isAssigned: boolean }) {
   const toast = useToast();
   const messages = useQuery(() => api.tele.messages(request.id), [request.id], { tags: [`tele:${request.id}`] });
+  const { online } = useOffline();
   const [body, setBody] = useState("");
   const open = ["accepted", "info_requested", "answered"].includes(request.status);
+  usePolling(messages.reload, MESSAGES_MS, open && online);
   const kinds: [TeleMessageKind, string][] = [["message", TELE_MESSAGE_LABELS.message]];
   if (isAssigned && (request.status === "accepted" || request.status === "answered")) kinds.push(["info_request", TELE_MESSAGE_LABELS.info_request]);
   if (isRequester && request.status === "info_requested") kinds.unshift(["info_response", TELE_MESSAGE_LABELS.info_response]);
@@ -325,7 +386,7 @@ function Conversation({ request, isRequester, isAssigned }: { request: TeleReque
   return (
     <Card>
       <CardHeader title="Échanges" icon="message" />
-      {messages.error ? (
+      {messages.error && !messages.data ? (
         <ErrorState error={messages.error} onRetry={messages.reload} />
       ) : !messages.data ? (
         <Skeleton />
@@ -357,14 +418,19 @@ function Conversation({ request, isRequester, isAssigned }: { request: TeleReque
           className="mt-4 space-y-3 border-t border-line pt-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (body.trim()) void send.run();
+            if (body.trim() && online) void send.run();
           }}
         >
           {kinds.length > 1 && <SelectField label="Type" value={effectiveKind} onChange={(event) => setKind(event.target.value as TeleMessageKind)} options={kinds} />}
           <TextArea label="Message" value={body} onChange={(event) => setBody(event.target.value)} rows={3} required error={send.fieldErrors.body} />
+          {!online && (
+            <Notice tone="warning" icon="wifiOff">
+              Hors connexion : l'envoi reprendra quand la connexion sera rétablie. Votre texte est conservé sur cette page.
+            </Notice>
+          )}
           <FormError message={send.error} />
           <FormActions>
-            <Button type="submit" variant="primary" icon="send" loading={send.busy} disabled={!body.trim()}>
+            <Button type="submit" variant="primary" icon="send" loading={send.busy} disabled={!body.trim() || !online}>
               Envoyer
             </Button>
           </FormActions>
@@ -383,6 +449,7 @@ export function TeleDetailPage() {
   const navigate = useNavigate();
   const query = useQuery(() => api.tele.get(requestId), [requestId], { tags: [`tele:${requestId}`] });
   const item = query.data;
+  usePolling(query.reload, REQUEST_MS, Boolean(item) && !["draft", "closed", "cancelled"].includes(item?.status ?? ""));
   const full = item && !isPoolItem(item) ? item : null;
   const opinions = useQuery(() => api.tele.opinions(requestId), [requestId], { tags: [`tele:${requestId}`], enabled: Boolean(full) });
   const names = usePatients([full?.patient]);
@@ -399,9 +466,11 @@ export function TeleDetailPage() {
     ? "File commune (non attribuée)"
     : isAssigned
       ? "Vous"
-      : assignedSpecialist
-        ? `Dr ${assignedSpecialist.first_name} ${assignedSpecialist.last_name}`
-        : "Spécialiste désigné";
+      : full.specialist_name
+        ? `Dr ${full.specialist_name}`
+        : assignedSpecialist
+          ? `Dr ${assignedSpecialist.first_name} ${assignedSpecialist.last_name}`
+          : "Spécialiste désigné";
   const tags = ["tele", `tele:${requestId}`];
   const done = (message: string) => () => {
     setModal(null);
@@ -420,7 +489,7 @@ export function TeleDetailPage() {
   const cancel = useAction(() => api.tele.cancel(requestId), { invalidates: tags, onSuccess: done("Demande annulée.") });
   const close = useAction(() => api.tele.close(requestId, finalDecision.trim()), { invalidates: tags, onSuccess: done("Demande clôturée.") });
 
-  if (query.error) {
+  if (query.error && !item) {
     const status = isApiError(query.error) ? query.error.status : 0;
     return (
       <div className="space-y-5">
@@ -438,6 +507,48 @@ export function TeleDetailPage() {
   }
 
   const patientName = full ? fullName(names[full.patient] ?? undefined) : "";
+  const actionCards = full ? (
+    <>
+      {isRequester && (
+        <Card>
+          <CardHeader title="Actions" icon="list" />
+          <div className="flex flex-col gap-2">
+            {full.status === "draft" && (
+              <Button variant="primary" icon="send" onClick={() => setModal("submit")}>
+                Relire et soumettre
+              </Button>
+            )}
+            {["draft", "accepted", "info_requested"].includes(full.status) && (
+              <Button icon="file" onClick={() => setModal("attach")}>
+                Joindre un document
+              </Button>
+            )}
+            {full.status === "answered" && (
+              <Button variant="primary" icon="check" onClick={() => setModal("close")}>
+                Clôturer avec la décision finale
+              </Button>
+            )}
+            {(full.status === "draft" || full.status === "submitted") && (
+              <Button variant="ghost" icon="x" onClick={() => setModal("cancel")}>
+                Annuler la demande
+              </Button>
+            )}
+            {["closed", "cancelled"].includes(full.status) && <p className="text-base text-ink-muted">Demande terminée.</p>}
+            {full.status === "submitted" && <p className="text-base text-ink-muted">En attente de prise en charge par un spécialiste.</p>}
+          </div>
+        </Card>
+      )}
+      {isAssigned && ["accepted", "info_requested", "answered"].includes(full.status) && (
+        <Card>
+          <CardHeader title="Votre avis" icon="stethoscope" />
+          <Button variant="primary" icon="edit" className="w-full" onClick={() => setModal("opinion")}>
+            {full.status === "answered" ? "Compléter l'avis" : "Rendre un avis"}
+          </Button>
+        </Card>
+      )}
+    </>
+  ) : null;
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -447,13 +558,25 @@ export function TeleDetailPage() {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone={TELE_STATUS[item.status].tone}>{TELE_STATUS[item.status].label}</Badge>
+            {full && (
+              <span className="inline-flex items-center gap-1">
+                <Icon name="user" size={14} />
+                {patientName || "Patiente"}
+                {full.patient_record_number && <span className="font-mono text-sm">· {full.patient_record_number}</span>}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <Icon name="hospital" size={14} />
+              {item.requester_structure_name}
+              {full?.requester_name && ` · ${full.requester_name}`}
+            </span>
             {item.submitted_at && <span>Soumise le {formatDateTime(item.submitted_at)}</span>}
-            {isPoolItem(item) && <span>· {item.requester_structure_name}</span>}
           </span>
         }
         actions={
           <>
-            {full && (
+            {/* Le spécialiste n'accède au dossier qu'après la prise en charge (règle backend). */}
+            {full && !(isSpecialist(user.role) && ["submitted", "draft"].includes(full.status)) && (
               <Link to={`/patientes/${full.patient}`} className="ui-btn ui-btn-secondary">
                 Dossier {patientName && `de ${patientName}`}
               </Link>
@@ -467,6 +590,11 @@ export function TeleDetailPage() {
         }
       />
       {accept.error && <Notice tone="danger">{accept.error}</Notice>}
+      {query.error && (
+        <Notice tone="warning" icon="wifiOff" action={<Button size="sm" onClick={query.reload}>Réessayer</Button>}>
+          Actualisation impossible pour le moment : les dernières informations reçues restent affichées.
+        </Notice>
+      )}
 
       {isPoolItem(item) ? (
         <Notice tone="info" title="Demande en attente de prise en charge">
@@ -476,6 +604,8 @@ export function TeleDetailPage() {
         full && (
           <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
             <div className="space-y-5">
+              {/* Mobile et tablette : les actions passent avant le détail. */}
+              <div className="space-y-5 empty:hidden xl:hidden">{actionCards}</div>
               <Card>
                 <CardHeader
                   title="Question"
@@ -521,45 +651,9 @@ export function TeleDetailPage() {
             </div>
 
             <div className="space-y-5">
-              {isRequester && (
-                <Card>
-                  <CardHeader title="Actions" icon="list" />
-                  <div className="flex flex-col gap-2">
-                    {full.status === "draft" && (
-                      <Button variant="primary" icon="send" onClick={() => setModal("submit")}>
-                        Relire et soumettre
-                      </Button>
-                    )}
-                    {["draft", "accepted", "info_requested"].includes(full.status) && (
-                      <Button icon="file" onClick={() => setModal("attach")}>
-                        Joindre un document
-                      </Button>
-                    )}
-                    {full.status === "answered" && (
-                      <Button variant="primary" icon="check" onClick={() => setModal("close")}>
-                        Clôturer avec la décision finale
-                      </Button>
-                    )}
-                    {(full.status === "draft" || full.status === "submitted") && (
-                      <Button variant="ghost" icon="x" onClick={() => setModal("cancel")}>
-                        Annuler la demande
-                      </Button>
-                    )}
-                    {["closed", "cancelled"].includes(full.status) && <p className="text-base text-ink-muted">Demande terminée.</p>}
-                    {full.status === "submitted" && <p className="text-base text-ink-muted">En attente de prise en charge par un spécialiste.</p>}
-                  </div>
-                </Card>
-              )}
-              {isAssigned && ["accepted", "info_requested", "answered"].includes(full.status) && (
-                <Card>
-                  <CardHeader title="Votre avis" icon="stethoscope" />
-                  <Button variant="primary" icon="edit" className="w-full" onClick={() => setModal("opinion")}>
-                    {full.status === "answered" ? "Compléter l'avis" : "Rendre un avis"}
-                  </Button>
-                </Card>
-              )}
+              <div className="hidden space-y-5 xl:block xl:empty:hidden">{actionCards}</div>
               <Card>
-                <CardHeader title="Avis du spécialiste" icon="sparkle" />
+                <CardHeader title="Avis du spécialiste" icon="medical" />
                 {opinions.error ? (
                   <ErrorState error={opinions.error} onRetry={opinions.reload} />
                 ) : !opinions.data ? (
@@ -583,14 +677,13 @@ export function TeleDetailPage() {
                 <CardHeader title="Suivi" icon="clock" />
                 <DescriptionList
                   items={[
+                    { label: "Demandeur", value: `${full.requester_name ?? "—"} · ${full.requester_structure_name}` },
                     { label: "Spécialiste", value: specialistLabel },
-                    { label: "Créée", value: formatDateTime(full.created_at) },
-                    { label: "Soumise", value: formatDateTime(full.submitted_at) },
-                    { label: "Prise en charge", value: formatDateTime(full.accepted_at) },
-                    { label: "Avis rendu", value: formatDateTime(full.answered_at) },
-                    { label: "Clôturée", value: formatDateTime(full.closed_at) },
                   ]}
                 />
+                <div className="mt-4 border-t border-line pt-4">
+                  <StatusTimeline request={full} />
+                </div>
                 {full.final_decision && (
                   <Notice tone="success" title="Décision finale">
                     <span className="whitespace-pre-line">{full.final_decision}</span>

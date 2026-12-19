@@ -538,3 +538,29 @@ Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune l
   - nom de la patiente sur chaque demande d'avis.
 
 **Vérifications** : `tsc` sans erreur, Vitest 26/26, build OK. Audit visuel sage-femme 110/110 et patiente 48/48, sans débordement. Captures du dossier à 1440 et 390 px et de la fenêtre de rendez-vous relues.
+
+## 15. Étape 5 — détail d'une demande de téléexpertise
+
+**Constats**
+- L'en-tête ne permettait pas d'identifier la patiente ni le demandeur.
+- L'icône « étincelle » de la carte « Avis du spécialiste » évoquait une génération automatique, ce que la charte exclut.
+- Le suivi était une simple liste de dates.
+- Les échanges ne se rafraîchissaient pas.
+- Une erreur réseau ponctuelle remplaçait toute la page par un écran d'erreur.
+- Le spécialiste voyait un bouton « Dossier de … » avant la prise en charge, alors que le backend refuse cet accès tant que la demande n'est pas acceptée.
+- Sur mobile, les actions du demandeur n'apparaissaient qu'après tout le résumé clinique.
+
+**Modifications (frontend uniquement, champs déjà exposés par l'API)**
+- En-tête : patiente, n° de dossier (`patient_record_number`), structure et demandeur (`requester_name`).
+- Nom du spécialiste lu depuis `specialist_name`.
+- Carte « Suivi » : demandeur, spécialiste et frise des étapes datées par le serveur (créée, soumise, prise en charge, avis rendu, clôturée ou annulée), avec l'étape en attente signalée, y compris aux lecteurs d'écran.
+- Échanges actualisés toutes les 15 s tant qu'ils sont ouverts, et la demande toutes les 30 s tant qu'elle est active (onglet visible uniquement).
+- Envoi désactivé hors connexion, le texte saisi étant conservé.
+- En cas d'échec d'actualisation, les dernières données restent affichées avec un avertissement et « Réessayer ».
+- Lien vers le dossier masqué pour le spécialiste tant que la demande n'est pas prise en charge.
+- Mobile et tablette : la carte « Actions » (ou « Votre avis ») passe avant le détail.
+- Icône de l'avis remplacée par une icône médicale.
+
+**Non vérifié dans cette étape** : le circuit complet (prise en charge → échanges → avis → clôture) sera rejoué dans l'étape des parcours de bout en bout, pour ne pas modifier les données de test avant celle-ci.
+
+**Vérifications** : `tsc` sans erreur, Vitest 26/26, build OK. Captures relues : demandeur à 1440 et 390 px, gynécologue désigné à 1440 px.
