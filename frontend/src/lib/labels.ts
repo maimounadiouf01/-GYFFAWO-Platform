@@ -256,6 +256,7 @@ const AUDIT_ENTITY_LABELS: Record<string, string> = {
   portal: "Espace patiente",
   sync: "Synchronisation",
   audit: "Journal d'audit",
+  message: "Messagerie",
 };
 
 const AUDIT_VERB_LABELS: Record<string, string> = {
@@ -294,6 +295,20 @@ const AUDIT_VERB_LABELS: Record<string, string> = {
   issue: "code de liaison généré",
   grant: "accès d'urgence ouvert",
   revoke: "accès d'urgence révoqué",
+  record: "synthèse consultée",
+  timeline: "chronologie consultée",
+  profile: "profil consulté",
+  instructions: "consignes consultées",
+  prescriptions: "prescriptions consultées",
+  documents: "documents consultés",
+  confirm: "confirmation",
+  decline: "refus",
+  complete: "rendez-vous honoré",
+  no_show: "absence constatée",
+  open: "conversation ouverte",
+  send: "envoi",
+  receive: "réception",
+  message: "message échangé",
 };
 
 /** « teleexpertise_request.accept » → « Téléexpertise · prise en charge ». */

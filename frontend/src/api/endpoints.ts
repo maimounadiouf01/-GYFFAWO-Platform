@@ -416,6 +416,7 @@ export const api = {
   audit: {
     list: (query: {
       page?: number;
+      page_size?: number;
       action?: string;
       outcome?: string;
       resource_type?: string;

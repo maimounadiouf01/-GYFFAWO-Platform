@@ -156,8 +156,7 @@ function TeleRow({ item, showActivity = false, patientName }: { item: TeleListIt
         <span className="min-w-0">
           <span className="ui-row-title">{item.reason}</span>
           <span className="ui-row-meta">
-            {patientName ?? TELE_MODE_LABELS[item.mode]}
-            {isPoolItem(item) ? ` · ${item.requester_structure_name}` : ""} · {formatRelative(when) || "non soumise"}
+            {patientName ?? item.requester_structure_name ?? TELE_MODE_LABELS[item.mode]} · {formatRelative(when) || "non soumise"}
           </span>
         </span>
         <span className="flex shrink-0 flex-wrap justify-end gap-1">
@@ -496,7 +495,7 @@ const PRO_ROLES: Role[] = ["sage_femme", "infirmier", "gynecologue"];
 const ROLE_TONES: Partial<Record<Role, Tone>> = {
   patiente: "accent",
   sage_femme: "brand",
-  infirmier: "info",
+  infirmier: "sage",
   gynecologue: "warning",
   admin: "neutral",
 };
@@ -514,14 +513,15 @@ function useActiveAccounts(roles: Role[]) {
 }
 
 function RecentActivity({ limit = 8 }: { limit?: number }) {
-  const logs = useQuery(() => api.audit.list({ page: 1 }), [], { tags: ["audit"] });
-  // Chaque lecture du journal est elle-même journalisée (y compris par ce tableau de bord) :
-  // ces entrées sont écartées ici pour laisser voir l'activité ; le journal complet les conserve.
-  const activity = (logs.data?.results ?? []).filter((log) => !log.action.startsWith("audit."));
+  const logs = useQuery(() => api.audit.list({ page: 1, page_size: 100 }), [], { tags: ["audit"] });
+  // Chaque lecture du journal est elle-même journalisée (y compris par ce tableau de bord), de
+  // même que chaque affichage de liste : ces entrées sont écartées ici pour laisser voir les
+  // actions ; le journal complet les conserve toutes.
+  const activity = (logs.data?.results ?? []).filter((log) => !log.action.startsWith("audit.") && !log.action.endsWith(".list"));
   return (
     <ListCard
       title="Activité récente"
-      subtitle="Dernières actions tracées, hors consultations du journal"
+      subtitle="Dernières actions tracées, hors simples affichages de listes"
       icon="history"
       link={{ to: "/audit", label: "Journal" }}
       query={logs}
@@ -698,7 +698,7 @@ function ActivityTrend() {
           values={values}
           series={[
             { key: "consultations", label: "Consultations validées", tone: "brand" },
-            { key: "teleexpertise", label: "Téléexpertises soumises", tone: "accent" },
+            { key: "teleexpertise", label: "Téléexpertises soumises", tone: "sage" },
             { key: "alerts", label: "Alertes signalées", tone: "warning" },
           ]}
         />

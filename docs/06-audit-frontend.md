@@ -564,3 +564,25 @@ Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune l
 **Non vérifié dans cette étape** : le circuit complet (prise en charge → échanges → avis → clôture) sera rejoué dans l'étape des parcours de bout en bout, pour ne pas modifier les données de test avant celle-ci.
 
 **Vérifications** : `tsc` sans erreur, Vitest 26/26, build OK. Captures relues : demandeur à 1440 et 390 px, gynécologue désigné à 1440 px.
+
+## 16. Étape 6 — espaces gynécologue, administration et super-administration
+
+**Constats**
+- Graphique « Évolution de l'activité » : depuis la nouvelle palette, les séries « Consultations validées » et « Téléexpertises soumises » avaient la même couleur.
+- « Activité récente » (admin, super-admin) était saturée d'affichages de listes, malgré son sous-titre.
+- Plusieurs codes d'action du journal s'affichaient sans traduction (`record`, `timeline`, `confirm`, `send`, `message`…).
+- Tableau de bord gynécologue : les demandes nominatives affichaient « Téléexpertise » au lieu de la structure demandeuse.
+- Espace patiente : l'état « compte non relié » est clair. L'espace relié sera vérifié lors des parcours de bout en bout.
+
+**Modifications (frontend uniquement)**
+- Couleurs des graphiques :
+  - séries en violet profond, sauge et ambre ;
+  - barres « sage-femme » en violet profond et « infirmier·ère » en sauge.
+- « Activité récente » :
+  - lit les 100 dernières entrées (`page_size`, déjà accepté par l'API, plafonné à 100) ;
+  - écarte les affichages de listes et les lectures du journal (le journal complet les conserve) ;
+  - sous-titre corrigé.
+- Libellés français ajoutés pour toutes les actions effectivement journalisées par le backend (relevé sur la base locale et dans le code) : synthèse, chronologie et profil consultés, confirmation, refus, rendez-vous honoré, absence, conversation ouverte, envoi, réception, message, et l'entité « Messagerie ».
+- Lignes de téléexpertise : nom de la patiente côté soignant, structure demandeuse côté spécialiste.
+
+**Vérifications** : `tsc` sans erreur, Vitest 26/26, build OK. Audit visuel gynécologue, admin et super-admin : 104 vérifications sans débordement. Seul échec, déjà connu : « gyn @tele : introuvable », le gynécologue de test n'ayant aucune demande à ouvrir depuis la liste par défaut.
