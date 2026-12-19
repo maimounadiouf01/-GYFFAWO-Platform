@@ -25,10 +25,29 @@ def notify(
     resource_type: str = "",
     resource_id="",
     exclude=None,
+    actor=None,
+    patient=None,
+    structure_id=None,
+    status: str = "",
 ) -> int:
     """Crée une notification par destinataire actif. Ne fait jamais échouer l'opération
-    métier appelante (une notification perdue est loggée, pas bloquante)."""
-    exclude_id = getattr(exclude, "pk", None)
+    métier appelante (une notification perdue est loggée, pas bloquante).
+
+    `actor` : compte à l'origine de l'action (exclu des destinataires).
+    `patient` : dossier concerné ; seul son n° de dossier est recopié, jamais l'identité.
+    """
+    excluded = {getattr(exclude, "pk", None), getattr(actor, "pk", None)} - {None}
+    if structure_id is None:
+        structure_id = getattr(patient, "structure_id", None) or getattr(
+            actor, "structure_id", None
+        )
+    context = {
+        "actor": actor if getattr(actor, "pk", None) else None,
+        "actor_role": getattr(actor, "role", "") or "",
+        "structure_id": structure_id,
+        "record_number": (getattr(patient, "record_number", "") or "")[:40],
+        "status": (status or "")[:30],
+    }
     items = [
         Notification(
             recipient=user,
@@ -37,9 +56,10 @@ def notify(
             body=body[:500],
             resource_type=resource_type,
             resource_id=str(resource_id) if resource_id else "",
+            **context,
         )
         for user in {u.pk: u for u in recipients if u is not None}.values()
-        if user.is_active and user.pk != exclude_id
+        if user.is_active and user.pk not in excluded
     ]
     try:
         Notification.objects.bulk_create(items)

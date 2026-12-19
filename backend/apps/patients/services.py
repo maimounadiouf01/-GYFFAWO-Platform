@@ -150,6 +150,8 @@ def grant_emergency_access(
         "de votre structure.",
         resource_type="emergency_access",
         resource_id=grant.pk,
+        actor=user,
+        patient=patient,
     )
     return grant
 

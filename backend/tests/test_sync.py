@@ -48,12 +48,15 @@ def test_offline_queue_is_applied_in_order(client_for, sage_femme):
 
 def test_replaying_an_operation_is_idempotent(client_for, sage_femme):
     c = client_for(sage_femme)
-    operation = op("patient", "create", uuid.uuid4(), {"record_number": "R", "first_name": "A",
-                                                       "last_name": "B"})  # fmt: skip
+    pid = uuid.uuid4()
+    operation = op("patient", "create", pid, {"record_number": "R", "first_name": "A",
+                                              "last_name": "B"})  # fmt: skip
     first = push(c, operation)[0]
     again = push(c, operation)[0]
     assert first["result"] == "applied" and again["replayed"] is True
-    assert Patient.objects.filter(record_number="R").count() == 1
+    assert Patient.objects.filter(pk=pid).count() == 1
+    # Le n° est attribué par le serveur, même pour une création faite hors ligne.
+    assert Patient.objects.get(pk=pid).record_number.endswith("-PAT-000001")
     # Même objet renvoyé avec un nouvel op_id (ex. file reconstruite) : doublon détecté.
     dup = push(c, {**operation, "op_id": str(uuid.uuid4())})[0]
     assert dup["result"] == "duplicate"

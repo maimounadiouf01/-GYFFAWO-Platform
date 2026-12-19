@@ -30,6 +30,29 @@ def _client_ip(request) -> str | None:
     return request.META.get("REMOTE_ADDR") or None
 
 
+def _resolve_structure(actor, resource_type, resource_id, metadata):
+    """Structure à laquelle rattacher l'évènement : celle du dossier patient visé
+    (pour que l'administrateur de la structure voie aussi les accès externes à ses
+    dossiers, ex. téléexpertise), sinon celle de l'acteur."""
+    from apps.core.utils import is_uuid
+    from apps.patients.models import Patient
+
+    patient_id = metadata.get("patient_id") or (resource_id if resource_type == "patient" else None)
+    if patient_id and is_uuid(str(patient_id)):
+        try:
+            sid = (
+                Patient.objects.filter(pk=str(patient_id))
+                .values_list("structure_id", flat=True)
+                .first()
+            )
+        except Exception:
+            logger.exception("Structure du dossier introuvable pour l'audit")
+            sid = None
+        if sid:
+            return sid
+    return getattr(actor, "structure_id", None)
+
+
 def record(
     *,
     action: str,
@@ -39,6 +62,7 @@ def record(
     resource_type: str = "",
     resource_id="",
     metadata: dict | None = None,
+    structure_id=None,
 ) -> None:
     """Enregistre un évènement. Ne doit jamais faire échouer la requête métier,
     mais l'échec est loggé (à surveiller : une panne d'audit est un incident)."""
@@ -46,7 +70,10 @@ def record(
         user = getattr(request, "user", None)
         actor = user if user is not None and user.is_authenticated else None
     try:
+        if structure_id is None:
+            structure_id = _resolve_structure(actor, resource_type, resource_id, metadata or {})
         AuditLog.objects.create(
+            structure_id=structure_id,
             actor=actor,
             actor_role=getattr(actor, "role", ""),
             action=action,

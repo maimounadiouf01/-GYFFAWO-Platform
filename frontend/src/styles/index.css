@@ -34,34 +34,44 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 2.25rem;
 
-  --color-brand-50: #eef8f7;
-  --color-brand-100: #d3ecea;
-  --color-brand-200: #a8d8d4;
-  --color-brand-300: #72bcb7;
-  --color-brand-500: #1f8a85;
-  --color-brand-600: #136f6b;
-  --color-brand-700: #0f5a57;
-  --color-brand-800: #0d4644;
-  --color-brand-900: #0b3433;
-  --color-brand-950: #072221;
+  /* Identité GYFFAWO : prune / aubergine médicale (principale), vieux rose très
+     clair (secondaire), vert sauge (complémentaire), fonds blanc cassé, texte
+     anthracite. Les couleurs d'état restent distinctes de la marque. */
+  --color-brand-50: #f8f2f7;
+  --color-brand-100: #efe2ec;
+  --color-brand-200: #dcc2d6;
+  --color-brand-300: #c198b8;
+  --color-brand-500: #7e4274;
+  --color-brand-600: #6a3262;
+  --color-brand-700: #582951;
+  --color-brand-800: #462242;
+  --color-brand-900: #351a32;
+  --color-brand-950: #231121;
 
-  --color-accent-50: #fdf1f4;
-  --color-accent-100: #fadbe3;
-  --color-accent-500: #c4466d;
-  --color-accent-600: #a83659;
-  --color-accent-700: #8a2b49;
+  --color-accent-50: #fcf5f5;
+  --color-accent-100: #f6e6e6;
+  --color-accent-500: #b8737d;
+  --color-accent-600: #9d5b66;
+  --color-accent-700: #7f4853;
 
-  --color-ink: #13262a;
-  --color-ink-soft: #3d5257;
-  --color-ink-muted: #63777c;
-  --color-line: #e5eaeb;
-  --color-line-strong: #cfd8da;
-  --color-canvas: #f4f6f6;
+  --color-sage-50: #f2f6f1;
+  --color-sage-100: #e0eadd;
+  --color-sage-300: #a9c0a2;
+  --color-sage-500: #7a9a72;
+  --color-sage-600: #5f7d58;
+  --color-sage-700: #4a6345;
+
+  --color-ink: #27232b;
+  --color-ink-soft: #4a4550;
+  --color-ink-muted: #6c6672;
+  --color-line: #ece8eb;
+  --color-line-strong: #d8d1d6;
+  --color-canvas: #f7f6f4;
   --color-surface: #ffffff;
-  --color-surface-soft: #f8fafa;
+  --color-surface-soft: #fbfaf9;
 
-  --color-success-50: #ecf8f1;
-  --color-success-600: #237a4b;
+  --color-success-50: #ecf7f0;
+  --color-success-600: #1f7a47;
   --color-warning-50: #fdf6e7;
   --color-warning-600: #a3610b;
   --color-danger-50: #fdeeec;
@@ -71,9 +81,9 @@
 
   --radius-card: 12px;
   --radius-control: 9px;
-  --shadow-card: 0 1px 2px rgb(19 38 42 / 0.04);
-  --shadow-raised: 0 1px 2px rgb(19 38 42 / 0.05), 0 4px 12px -4px rgb(19 38 42 / 0.08);
-  --shadow-pop: 0 12px 32px -8px rgb(19 38 42 / 0.22), 0 4px 8px -4px rgb(19 38 42 / 0.08);
+  --shadow-card: 0 1px 2px rgb(39 35 43 / 0.04);
+  --shadow-raised: 0 1px 2px rgb(39 35 43 / 0.05), 0 4px 12px -4px rgb(39 35 43 / 0.08);
+  --shadow-pop: 0 12px 32px -8px rgb(39 35 43 / 0.22), 0 4px 8px -4px rgb(39 35 43 / 0.08);
 
   --sidebar-width: 256px;
 }
@@ -117,7 +127,7 @@
   }
   .ui-btn:disabled { @apply cursor-not-allowed opacity-55; }
   .ui-btn-sm { height: 32px; @apply gap-1.5 rounded-[8px] px-2.5 text-sm; }
-  .ui-btn-primary { @apply border-brand-600 bg-brand-600 text-white; box-shadow: 0 1px 2px rgb(15 90 87 / 0.25); }
+  .ui-btn-primary { @apply border-brand-600 bg-brand-600 text-white; box-shadow: 0 1px 2px rgb(88 41 81 / 0.25); }
   .ui-btn-primary:not(:disabled):hover { @apply border-brand-700 bg-brand-700; }
   .ui-btn-secondary { @apply border-line-strong bg-surface text-ink; }
   .ui-btn-secondary:not(:disabled):hover { @apply border-brand-300 bg-brand-50 text-brand-800; }
@@ -176,6 +186,7 @@
   .ui-tone-muted { @apply bg-ink/[0.05] text-ink-muted; }
   .ui-tone-brand { @apply bg-brand-50 text-brand-700; }
   .ui-tone-accent { @apply bg-accent-50 text-accent-700; }
+  .ui-tone-sage { @apply bg-sage-50 text-sage-700; }
   .ui-tone-info { @apply bg-info-50 text-info-600; }
   .ui-tone-success { @apply bg-success-50 text-success-600; }
   .ui-tone-warning { @apply bg-warning-50 text-warning-600; }
@@ -253,7 +264,7 @@
   }
   .ui-input::placeholder { @apply text-ink-muted/70; }
   .ui-input:hover { @apply border-brand-300; }
-  .ui-input:focus { @apply border-brand-500 outline-none; box-shadow: 0 0 0 3px rgb(31 138 133 / 0.15); }
+  .ui-input:focus { @apply border-brand-500 outline-none; box-shadow: 0 0 0 3px rgb(126 66 116 / 0.16); }
   .ui-input:disabled, .ui-input[readonly] { @apply bg-canvas text-ink-muted; }
   .ui-field-invalid .ui-input { @apply border-danger-600; }
   .ui-textarea { @apply py-2.5; resize: vertical; }
@@ -274,6 +285,22 @@
   .ui-filters > .ui-filters-grow { @apply sm:col-span-2 lg:w-auto lg:min-w-[240px] lg:flex-1; }
 
   /* ---------- Listes de définitions ---------- */
+  /* ---------- Calendrier (rendez-vous) ---------- */
+  .ui-cal { @apply grid grid-cols-1 md:grid-cols-7; }
+  .ui-cal-head { @apply hidden border-b border-line bg-surface-soft px-2 py-2 text-center text-xs font-semibold text-ink-muted md:block; }
+  .ui-cal-day { @apply min-w-0 border-b border-line p-2 md:border-r md:[&:nth-child(7n)]:border-r-0; }
+  .ui-cal-week .ui-cal-day { @apply md:min-h-[220px]; }
+  .ui-cal-month .ui-cal-day { @apply md:min-h-[112px]; }
+  .ui-cal-outside { @apply bg-surface-soft text-ink-muted; }
+  .ui-cal-today .ui-cal-date { @apply bg-brand-600 text-white; }
+  .ui-cal-date { @apply mb-1 inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-2 text-sm font-semibold hover:bg-brand-50; }
+  .ui-cal-today .ui-cal-date:hover { @apply bg-brand-700; }
+  .ui-cal-item { @apply flex w-full min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-left text-xs transition hover:brightness-95; }
+  @media (max-width: 767px) {
+    .ui-cal-month .ui-cal-outside { display: none; }
+    .ui-cal-day:not(:has(.ui-cal-item)) { @apply py-1.5; }
+  }
+
   .ui-dl { @apply grid gap-x-6 gap-y-4; }
   .ui-dl-2 { @apply sm:grid-cols-2; }
   .ui-dl-3 { @apply sm:grid-cols-2 lg:grid-cols-3; }
@@ -357,7 +384,7 @@
   .ui-tab:not(.ui-tab-active) .ui-tab-count { @apply bg-canvas text-ink-soft; }
 
   .ui-search { @apply flex h-10 min-w-0 items-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-surface pl-3 text-ink-muted transition; }
-  .ui-search:focus-within { @apply border-brand-500; box-shadow: 0 0 0 3px rgb(31 138 133 / 0.15); }
+  .ui-search:focus-within { @apply border-brand-500; box-shadow: 0 0 0 3px rgb(126 66 116 / 0.16); }
   .ui-search input { @apply h-full min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none sm:text-base; }
 
   /* ---------- Navigation de section (dossier patiente) ---------- */

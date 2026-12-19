@@ -90,11 +90,23 @@ def test_anonymous_denied(anon_client):
     assert anon_client.get(URL).status_code == 401
 
 
-def test_duplicate_record_number_rejected_per_structure(client_for, sage_femme):
+def test_record_numbers_are_generated_per_structure(client_for, sage_femme, sage_femme_b):
+    """N° attribués par le serveur, séquentiels par structure, jamais pris du client."""
+    a = client_for(sage_femme)
+    first = a.post(URL, PAYLOAD).json()
+    second = a.post(URL, PAYLOAD).json()
+    code_a = sage_femme.structure.code
+    assert first["record_number"] == f"{code_a}-PAT-000001"
+    assert second["record_number"] == f"{code_a}-PAT-000002"
+    other = client_for(sage_femme_b).post(URL, PAYLOAD).json()
+    assert other["record_number"] == f"{sage_femme_b.structure.code}-PAT-000001"
+
+
+def test_record_number_is_permanent(client_for, sage_femme):
     c = client_for(sage_femme)
-    assert c.post(URL, PAYLOAD).status_code == 201
-    r = c.post(URL, PAYLOAD)
-    assert r.status_code == 400 and r.json()["code"] == "validation_error"
+    created = c.post(URL, PAYLOAD).json()
+    r = c.patch(f"{URL}{created['id']}/", {"record_number": "AUTRE", "phone": "77", "version": 1})
+    assert r.status_code == 200 and r.json()["record_number"] == created["record_number"]
 
 
 def test_update_requires_version_and_detects_conflicts(client_for, sage_femme, patient):

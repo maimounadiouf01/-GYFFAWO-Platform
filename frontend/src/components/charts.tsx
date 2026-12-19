@@ -7,6 +7,7 @@ import type { Tone } from "../lib/labels";
 const BAR_TONE: Record<string, string> = {
   brand: "bg-brand-500",
   accent: "bg-accent-500",
+  sage: "bg-sage-500",
   info: "bg-info-600",
   warning: "bg-warning-600",
   danger: "bg-danger-600",

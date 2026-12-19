@@ -7,7 +7,7 @@ export interface NavItem {
   label: string;
   icon: IconName;
   end?: boolean;
-  badge?: "notifications";
+  badge?: "notifications" | "messages";
 }
 
 export interface NavSection {
@@ -16,6 +16,7 @@ export interface NavSection {
 }
 
 const notifications: NavItem = { to: "/notifications", label: "Notifications", icon: "bell", badge: "notifications" };
+const messaging: NavItem = { to: "/messagerie", label: "Messagerie", icon: "messages", badge: "messages" };
 
 export function navigationFor(role: Role): NavSection[] {
   switch (role) {
@@ -28,13 +29,13 @@ export function navigationFor(role: Role): NavSection[] {
           items: [
             { to: "/patientes", label: "Patientes", icon: "users" },
             { to: "/alertes", label: "Alertes", icon: "alert" },
-            { to: "/declarations", label: "Déclarations", icon: "message" },
+            { to: "/declarations", label: "Déclarations", icon: "clipboard" },
             { to: "/rendez-vous", label: "Rendez-vous", icon: "calendar" },
           ],
         },
         {
           title: "Coordination",
-          items: [{ to: "/teleexpertise", label: "Téléexpertise", icon: "stethoscope" }, notifications],
+          items: [{ to: "/teleexpertise", label: "Téléexpertise", icon: "stethoscope" }, messaging, notifications],
         },
         { title: "Pilotage", items: [{ to: "/statistiques", label: "Statistiques", icon: "chart" }] },
         { title: "Appareil", items: [{ to: "/hors-ligne", label: "Saisies hors ligne", icon: "wifiOff" }] },
@@ -47,6 +48,7 @@ export function navigationFor(role: Role): NavSection[] {
           items: [
             { to: "/teleexpertise", label: "Demandes d'avis", icon: "stethoscope" },
             { to: "/patientes", label: "Dossiers partagés", icon: "folder" },
+            messaging,
             notifications,
           ],
         },
@@ -59,8 +61,9 @@ export function navigationFor(role: Role): NavSection[] {
           items: [
             { to: "/mon-dossier", label: "Mon dossier", icon: "heart" },
             { to: "/mes-documents", label: "Mes documents", icon: "file" },
-            { to: "/mes-messages", label: "Écrire à l'équipe", icon: "message" },
+            { to: "/mes-messages", label: "Mes déclarations", icon: "clipboard" },
             { to: "/rendez-vous", label: "Rendez-vous", icon: "calendar" },
+            messaging,
             notifications,
           ],
         },
@@ -75,6 +78,7 @@ export function navigationFor(role: Role): NavSection[] {
             { to: "/structures", label: "Ma structure", icon: "building" },
             { to: "/statistiques", label: "Statistiques", icon: "activity" },
             { to: "/audit", label: "Journal d'audit", icon: "list" },
+            messaging,
             notifications,
           ],
         },
@@ -93,7 +97,7 @@ export function navigationFor(role: Role): NavSection[] {
         },
         {
           title: "Sécurité",
-          items: [{ to: "/urgence", label: "Accès d'urgence", icon: "shieldAlert" }, notifications],
+          items: [{ to: "/urgence", label: "Accès d'urgence", icon: "shieldAlert" }, messaging, notifications],
         },
       ];
   }

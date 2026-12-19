@@ -157,7 +157,7 @@ export function PageHeader({
   back,
 }: {
   title: ReactNode;
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   back?: { to: string; label: string };

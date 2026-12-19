@@ -27,7 +27,7 @@ import type {
   TeleStatus,
 } from "../api/types";
 
-export type Tone = "neutral" | "brand" | "info" | "success" | "warning" | "danger" | "muted" | "accent";
+export type Tone = "neutral" | "brand" | "info" | "success" | "warning" | "danger" | "muted" | "accent" | "sage";
 
 export const ROLE_LABELS: Record<Role, string> = {
   patiente: "Patiente",

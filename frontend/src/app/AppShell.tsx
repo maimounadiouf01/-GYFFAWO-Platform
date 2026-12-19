@@ -2,42 +2,46 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/endpoints";
-import { invalidate, useQuery } from "../api/hooks";
+import { invalidate, usePolling, useQuery } from "../api/hooks";
+import type { Notification } from "../api/types";
 import { useAuth, useUser } from "../auth/AuthContext";
 import { Icon } from "../components/Icon";
 import { Avatar, IconButton } from "../components/ui";
 import { formatRelative } from "../lib/format";
 import { ROLE_LABELS } from "../lib/labels";
+import { notificationTarget } from "../lib/notifications";
 import { navigationFor } from "./navigation";
 import { ConnectionBanner, OfflineControl } from "./OfflineControl";
 
-const POLL_MS = 60_000;
+const POLL_MS = 30_000;
 
 /** Nombre de notifications non lues (`GET /notifications/unread-count/`), rafraîchi périodiquement. */
 function useUnreadCount() {
   const query = useQuery(() => api.notifications.unreadCount(), [], { tags: ["notifications"] });
-  const { reload } = query;
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") reload();
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [reload]);
+  usePolling(query.reload, POLL_MS);
+  return query.data?.unread ?? 0;
+}
+
+/** Messages reçus non lus (`GET /messaging/conversations/unread-count/`). */
+function useUnreadMessages() {
+  const query = useQuery(() => api.messaging.unreadCount(), [], { tags: ["messages-unread"] });
+  usePolling(query.reload, POLL_MS);
   return query.data?.unread ?? 0;
 }
 
 function NotificationsMenu({ unread }: { unread: number }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const user = useUser();
   const recent = useQuery(() => api.notifications.list({ page_size: 6 }), [], { enabled: open, tags: ["notifications"] });
 
-  const openItem = async (id: string, isRead: boolean) => {
-    if (!isRead) {
-      await api.notifications.read(id).catch(() => {});
+  const openItem = async (item: Notification) => {
+    if (!item.is_read) {
+      await api.notifications.read(item.id).catch(() => {});
       invalidate("notifications");
     }
     setOpen(false);
-    navigate("/notifications");
+    navigate(notificationTarget(item, user.role) ?? "/notifications");
   };
 
   return (
@@ -76,14 +80,16 @@ function NotificationsMenu({ unread }: { unread: number }) {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => void openItem(item.id, item.is_read)}
+                    onClick={() => void openItem(item)}
                     className="flex w-full gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-surface-soft"
                   >
                     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.is_read ? "bg-line-strong" : "bg-accent-500"}`} />
                     <span className="min-w-0">
                       <span className={`block text-base ${item.is_read ? "text-ink-soft" : "font-semibold"}`}>{item.title}</span>
                       {item.body && <span className="block truncate text-sm text-ink-muted">{item.body}</span>}
-                      <span className="text-xs text-ink-muted">{formatRelative(item.created_at)}</span>
+                      <span className="block truncate text-xs text-ink-muted">
+                        {[item.actor_name, item.record_number, formatRelative(item.created_at)].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
                   </button>
                 ))
@@ -145,6 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const unread = useUnreadCount();
+  const unreadMessages = useUnreadMessages();
   const sections = navigationFor(user.role);
 
   useEffect(() => {
@@ -195,6 +202,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Icon name={item.icon} size={18} />
                       <span className="min-w-0 truncate">{item.label}</span>
                       {item.badge === "notifications" && unread > 0 && <span className="app-nav-count">{unread > 99 ? "99+" : unread}</span>}
+                      {item.badge === "messages" && unreadMessages > 0 && (
+                        <span className="app-nav-count">
+                          {unreadMessages > 99 ? "99+" : unreadMessages}
+                          <span className="sr-only"> message(s) non lu(s)</span>
+                        </span>
+                      )}
                     </NavLink>
                   </li>
                 ))}

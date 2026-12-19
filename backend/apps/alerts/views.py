@@ -85,7 +85,9 @@ class MedicalAlertViewSet(PatientRecordViewSet):
             body="Une alerte a été signalée dans un dossier de votre structure.",
             resource_type="alert",
             resource_id=alert.pk,
-            exclude=self.request.user,
+            actor=self.request.user,
+            patient=alert.patient,
+            status=alert.state,
         )
 
     @extend_schema(request=None, responses={200: MedicalAlertSerializer})

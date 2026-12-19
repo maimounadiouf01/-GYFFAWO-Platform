@@ -360,9 +360,12 @@ class SelfReportsView(PortalView, generics.GenericAPIView):
         )
         notifications.notify(
             notifications.users_with_roles(FIELD_CLINICIANS, structure_id=patient.structure_id),
-            kind=notifications.Kind.RECORD,
-            title="Nouvelle information déclarée par une patiente",
+            kind=notifications.Kind.DECLARATION,
+            title="Nouvelle déclaration d'une patiente",
             resource_type="self_report",
             resource_id=report.pk,
+            actor=request.user,
+            patient=patient,
+            status="pending",
         )
         return Response(PatientSelfReportSerializer(report).data, status=status.HTTP_201_CREATED)

@@ -1,5 +1,7 @@
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
@@ -188,6 +190,10 @@ class ReferralViewSet(PatientRecordViewSet):
                 body="Une patiente est référée vers votre structure.",
                 resource_type="referral",
                 resource_id=referral.pk,
+                actor=request.user,
+                patient=referral.patient,
+                structure_id=referral.to_structure_id,
+                status=referral.state,
             )
         return Response(self.get_serializer(referral).data)
 
@@ -217,6 +223,9 @@ class ReferralViewSet(PatientRecordViewSet):
             body="La structure d'accueil a confirmé la réception de la patiente.",
             resource_type="referral",
             resource_id=referral.pk,
+            actor=request.user,
+            patient=referral.patient,
+            status=referral.state,
         )
         return Response(self.get_serializer(referral).data)
 
@@ -248,23 +257,70 @@ class ReferralViewSet(PatientRecordViewSet):
 
 
 class SelfReportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """Informations déclarées par les patientes (lecture et acquittement par les soignants)."""
+    """Déclarations des patientes (lecture et prise en compte par les soignants).
 
-    serializer_class = s.PatientSelfReportSerializer
+    Filtres : `patient`, `reviewed` (true/false), `category` (valeurs existantes,
+    séparées par des virgules), `from` / `to` (AAAA-MM-JJ), `search` (n° de dossier,
+    nom, référence DEC-…). Lectures et prise en compte journalisées.
+    """
+
+    serializer_class = s.StaffSelfReportSerializer
     permission_classes = [IsFieldClinician]
 
     def get_queryset(self):
         qs = m.PatientSelfReport.objects.filter(
             patient__in=policies.visible_patients(self.request.user)
-        )
+        ).select_related("patient__structure", "submitted_by", "reviewed_by")
+        params = self.request.query_params
         patient = _uuid_param(self.request, "patient")
         if patient:
             qs = qs.filter(patient_id=patient)
-        if self.request.query_params.get("reviewed") == "false":
+        if params.get("reviewed") == "false":
             qs = qs.filter(reviewed_at__isnull=True)
+        elif params.get("reviewed") == "true":
+            qs = qs.filter(reviewed_at__isnull=False)
+        if params.get("category"):
+            qs = qs.filter(category__in=[c for c in params["category"].split(",") if c])
+        if params.get("from") and parse_date(params["from"]):
+            qs = qs.filter(created_at__date__gte=parse_date(params["from"]))
+        if params.get("to") and parse_date(params["to"]):
+            qs = qs.filter(created_at__date__lte=parse_date(params["to"]))
+        term = params.get("search", "").strip()[:100]
+        if term:
+            q = (
+                Q(patient__record_number__icontains=term)
+                | Q(patient__last_name__icontains=term)
+                | Q(patient__first_name__icontains=term)
+            )
+            ref = term.upper().removeprefix("DEC-")
+            if 4 <= len(ref) <= 8 and all(ch in "0123456789ABCDEF" for ch in ref):
+                q |= Q(id__startswith=ref.lower())
+            qs = qs.filter(q)
         return qs
 
-    @extend_schema(request=None, responses={200: s.PatientSelfReportSerializer})
+    def list(self, request, *args, **kwargs):
+        audit.record(
+            action="self_report.list",
+            outcome=audit.Outcome.SUCCESS,
+            request=request,
+            resource_type="self_report",
+            metadata={k: v for k, v in request.query_params.items() if k == "patient"},
+        )
+        return super().list(request, *args, **kwargs)
+
+    def retrieve(self, request, *args, **kwargs):
+        report = self.get_object()
+        audit.record(
+            action="self_report.read",
+            outcome=audit.Outcome.SUCCESS,
+            request=request,
+            resource_type="self_report",
+            resource_id=report.pk,
+            metadata={"patient_id": str(report.patient_id)},
+        )
+        return Response(self.get_serializer(report).data)
+
+    @extend_schema(request=None, responses={200: s.StaffSelfReportSerializer})
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
         report = self.get_object()
@@ -278,7 +334,21 @@ class SelfReportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
                 request=request,
                 resource_type="self_report",
                 resource_id=report.pk,
-                metadata={"patient_id": str(report.patient_id)},
+                metadata={
+                    "patient_id": str(report.patient_id),
+                    "from": "pending",
+                    "to": "reviewed",
+                },
+            )
+            notifications.notify(
+                [report.submitted_by],
+                kind=notifications.Kind.DECLARATION,
+                title="Votre déclaration a été prise en compte",
+                resource_type="self_report",
+                resource_id=report.pk,
+                actor=request.user,
+                patient=report.patient,
+                status="reviewed",
             )
         return Response(self.get_serializer(report).data)
 

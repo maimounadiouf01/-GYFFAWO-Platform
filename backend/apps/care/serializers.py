@@ -234,5 +234,50 @@ class PatientSelfReportSerializer(serializers.ModelSerializer):
         read_only_fields = ("patient_id", "reviewed_at", "reviewed_by_id", "version", "created_at")
 
 
+def _person(user):
+    return f"{user.first_name} {user.last_name}".strip() if user else None
+
+
+class StaffSelfReportSerializer(PatientSelfReportSerializer):
+    """Vue soignant d'une déclaration : contexte du dossier et traçabilité."""
+
+    reference = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    patient_record_number = serializers.CharField(source="patient.record_number", read_only=True)
+    patient_name = serializers.SerializerMethodField()
+    structure_name = serializers.CharField(source="patient.structure.name", read_only=True)
+    submitted_by_name = serializers.SerializerMethodField()
+    submitted_by_role = serializers.CharField(source="submitted_by.role", read_only=True)
+    reviewed_by_name = serializers.SerializerMethodField()
+
+    class Meta(PatientSelfReportSerializer.Meta):
+        fields = PatientSelfReportSerializer.Meta.fields + (
+            "reference",
+            "status",
+            "patient_record_number",
+            "patient_name",
+            "structure_name",
+            "submitted_by_name",
+            "submitted_by_role",
+            "reviewed_by_name",
+        )
+        read_only_fields = fields
+
+    def get_reference(self, obj) -> str:
+        return "DEC-" + obj.pk.hex[:8].upper()
+
+    def get_status(self, obj) -> str:
+        return "reviewed" if obj.reviewed_at else "pending"
+
+    def get_patient_name(self, obj) -> str:
+        return f"{obj.patient.first_name} {obj.patient.last_name}".strip()
+
+    def get_submitted_by_name(self, obj) -> str | None:
+        return _person(obj.submitted_by)
+
+    def get_reviewed_by_name(self, obj) -> str | None:
+        return _person(obj.reviewed_by)
+
+
 class VersionSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)

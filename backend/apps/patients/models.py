@@ -50,6 +50,16 @@ class Patient(SyncedModel):
     def __str__(self) -> str:
         return f"{self.record_number}"
 
+    def save(self, *args, **kwargs):
+        # N° de dossier attribué par le serveur à la création (jamais par le client), puis
+        # permanent : il ne change ni à la modification, ni si la patiente est suivie
+        # ailleurs (le préfixe garde la trace de la structure d'origine).
+        if self._state.adding and not self.record_number and self.structure_id:
+            from apps.structures.models import allocate_record_number
+
+            self.record_number = allocate_record_number(self.structure_id)
+        super().save(*args, **kwargs)
+
 
 class PatientLinkCode(UUIDModel):
     """Code à usage unique remis par un soignant pour relier le compte d'une

@@ -26,6 +26,7 @@ api_v1 = [
     path("teleexpertise/", include("apps.teleexpertise.urls")),
     path("appointments/", include("apps.appointments.urls")),
     path("notifications/", include("apps.notifications.urls")),
+    path("messaging/", include("apps.messaging.urls")),
     path("portal/", include("apps.portal.urls")),
     path("sync/", include("apps.sync.urls")),
     path("dashboard/", include("apps.dashboard.urls")),

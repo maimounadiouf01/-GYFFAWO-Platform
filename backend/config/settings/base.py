@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.teleexpertise",
     "apps.appointments",
     "apps.notifications",
+    "apps.messaging",
     "apps.portal",
     "apps.sync",
     "apps.dashboard",

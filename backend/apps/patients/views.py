@@ -36,7 +36,9 @@ class PatientViewSet(SyncedRecordViewSet):
     search_fields = ["last_name", "first_name", "record_number", "phone"]
 
     def get_queryset(self):
-        return policies.visible_patients(self.request.user).select_related("structure")
+        return policies.visible_patients(self.request.user).select_related(
+            "structure", "created_by"
+        )
 
     def audit_metadata(self, instance):
         return {"basis": policies.access_basis(self.request.user, instance)}

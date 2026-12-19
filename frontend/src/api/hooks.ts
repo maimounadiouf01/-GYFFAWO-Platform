@@ -172,3 +172,27 @@ export function useDebounced<T>(value: T, delay = 350): T {
   }, [value, delay]);
   return debounced;
 }
+
+/**
+ * Actualisation périodique (pas de canal temps réel côté serveur) : appelle `tick`
+ * toutes les `ms` millisecondes, uniquement quand l'onglet est visible, et une fois
+ * au retour sur l'onglet.
+ */
+export function usePolling(tick: () => void, ms: number, enabled = true) {
+  const tickRef = useRef(tick);
+  tickRef.current = tick;
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") tickRef.current();
+    }, ms);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tickRef.current();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [ms, enabled]);
+}

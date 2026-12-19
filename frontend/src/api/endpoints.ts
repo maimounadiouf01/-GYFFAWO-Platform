@@ -10,7 +10,13 @@ import type {
   Antecedent,
   Specialist,
   Appointment,
+  AppointmentHistoryEntry,
+  AppointmentStats,
   AuditLog,
+  Conversation,
+  DirectMessage,
+  MessagingContact,
+  StaffSelfReport,
   CareInstruction,
   Consent,
   ConsentKind,
@@ -92,7 +98,6 @@ export const api = {
     create: (
       body: Editable<
         Patient,
-        | "record_number"
         | "first_name"
         | "last_name"
         | "birth_date"
@@ -200,9 +205,18 @@ export const api = {
         http.post<Referral>(`/care/referrals/${id(item.id)}/${action}/`),
     },
     selfReports: {
-      list: (query: { patient?: UUID; reviewed?: "false"; page?: number }) =>
-        http.get<Page<SelfReport>>("/care/self-reports/", query),
-      review: (reportId: UUID) => http.post<SelfReport>(`/care/self-reports/${id(reportId)}/review/`),
+      list: (query: {
+        patient?: UUID;
+        reviewed?: "true" | "false" | "";
+        category?: string;
+        from?: string;
+        to?: string;
+        search?: string;
+        page?: number;
+        page_size?: number;
+      }) => http.get<Page<StaffSelfReport>>("/care/self-reports/", query),
+      get: (reportId: UUID) => http.get<StaffSelfReport>(`/care/self-reports/${id(reportId)}/`),
+      review: (reportId: UUID) => http.post<StaffSelfReport>(`/care/self-reports/${id(reportId)}/review/`),
     },
   },
 
@@ -274,8 +288,23 @@ export const api = {
   },
 
   appointments: {
-    list: (query: { status?: string; upcoming?: "true"; page?: number; page_size?: number }) =>
-      http.get<Page<Appointment>>("/appointments/", query),
+    list: (query: {
+      status?: string;
+      upcoming?: "true";
+      from?: string;
+      to?: string;
+      structure?: UUID;
+      handled_by?: UUID;
+      patient?: UUID;
+      search?: string;
+      ordering?: "date" | "-date" | "status" | "-created_at" | "";
+      page?: number;
+      page_size?: number;
+    }) => http.get<Page<Appointment>>("/appointments/", query),
+    get: (appointmentId: UUID) => http.get<Appointment>(`/appointments/${id(appointmentId)}/`),
+    stats: () => http.get<AppointmentStats>("/appointments/stats/"),
+    history: (appointmentId: UUID) =>
+      http.get<AppointmentHistoryEntry[]>(`/appointments/${id(appointmentId)}/history/`),
     /** Patiente : demande d'un créneau auprès d'une structure. */
     request: (body: { id: UUID; structure: UUID; requested_start: string; reason: string }) =>
       http.post<Appointment>("/appointments/", body),
@@ -286,17 +315,47 @@ export const api = {
       http.post<Appointment>(`/appointments/${id(appointmentId)}/confirm/`, body),
     decline: (appointmentId: UUID, response_note: string) =>
       http.post<Appointment>(`/appointments/${id(appointmentId)}/decline/`, { response_note }),
-    cancel: (appointmentId: UUID) => http.post<Appointment>(`/appointments/${id(appointmentId)}/cancel/`),
+    /** Motif obligatoire pour la structure, facultatif pour la patiente. */
+    cancel: (appointmentId: UUID, reason = "") =>
+      http.post<Appointment>(`/appointments/${id(appointmentId)}/cancel/`, reason ? { reason } : {}),
     complete: (appointmentId: UUID) => http.post<Appointment>(`/appointments/${id(appointmentId)}/complete/`),
     noShow: (appointmentId: UUID) => http.post<Appointment>(`/appointments/${id(appointmentId)}/no-show/`),
   },
 
   notifications: {
-    list: (query: { unread?: "true"; page?: number; page_size?: number }) =>
-      http.get<Page<Notification>>("/notifications/", query),
+    list: (query: {
+      unread?: "true";
+      read?: "true";
+      kind?: string;
+      from?: string;
+      to?: string;
+      page?: number;
+      page_size?: number;
+    }) => http.get<Page<Notification>>("/notifications/", query),
     unreadCount: () => http.get<{ unread: number }>("/notifications/unread-count/"),
     read: (notificationId: UUID) => http.post<Notification>(`/notifications/${id(notificationId)}/read/`),
     readAll: () => http.post<{ marked: number }>("/notifications/read-all/"),
+  },
+
+  messaging: {
+    conversations: (query: { search?: string } = {}) =>
+      http.get<{ results: Conversation[] }>("/messaging/conversations/", query),
+    /** Ouvre (ou retrouve) la conversation privée avec un contact autorisé. */
+    open: (userId: UUID) => http.post<Conversation>("/messaging/conversations/", { user: userId }),
+    conversation: (conversationId: UUID) =>
+      http.get<Conversation>(`/messaging/conversations/${id(conversationId)}/`),
+    messages: (conversationId: UUID, query: { after?: string; before?: string } = {}) =>
+      http.get<{ results: DirectMessage[]; has_more: boolean }>(
+        `/messaging/conversations/${id(conversationId)}/messages/`,
+        query,
+      ),
+    send: (conversationId: UUID, body: string) =>
+      http.post<DirectMessage>(`/messaging/conversations/${id(conversationId)}/messages/`, { body }),
+    read: (conversationId: UUID) =>
+      http.post<{ unread: number }>(`/messaging/conversations/${id(conversationId)}/read/`),
+    contacts: (query: { search?: string } = {}) =>
+      http.get<{ results: MessagingContact[] }>("/messaging/conversations/contacts/", query),
+    unreadCount: () => http.get<{ unread: number }>("/messaging/conversations/unread-count/"),
   },
 
   portal: {
@@ -339,9 +398,12 @@ export const api = {
 
   structures: {
     list: (query: { page?: number; page_size?: number } = {}) => http.get<Page<Structure>>("/structures/", query),
-    create: (body: Pick<Structure, "name" | "kind" | "region" | "district" | "is_active">) =>
+    create: (body: Pick<Structure, "name" | "kind" | "region" | "district" | "is_active"> & { code?: string }) =>
       http.post<Structure>("/structures/", body),
-    update: (structureId: UUID, changes: Partial<Pick<Structure, "name" | "kind" | "region" | "district" | "is_active">>) =>
+    update: (
+      structureId: UUID,
+      changes: Partial<Pick<Structure, "name" | "code" | "kind" | "region" | "district" | "is_active">>,
+    ) =>
       http.patch<Structure>(`/structures/${id(structureId)}/`, changes),
   },
 
@@ -351,9 +413,14 @@ export const api = {
       action?: string;
       outcome?: string;
       resource_type?: string;
+      structure?: UUID;
+      actor?: UUID;
+      actor_role?: string;
+      search?: string;
       from?: string;
       to?: string;
     }) => http.get<Page<AuditLog>>("/audit/logs/", query),
+    get: (entryId: number | string) => http.get<AuditLog>(`/audit/logs/${encodeURIComponent(String(entryId))}/`),
   },
 
   dashboard: {

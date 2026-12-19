@@ -130,8 +130,8 @@ export function PatientHome() {
             <ButtonLink to="/rendez-vous" icon="calendar" variant="primary">
               Demander un rendez-vous
             </ButtonLink>
-            <ButtonLink to="/mes-messages" icon="message">
-              Écrire à l'équipe
+            <ButtonLink to="/messagerie" icon="messages">
+              Messagerie
             </ButtonLink>
           </>
         }
@@ -322,9 +322,9 @@ export function PatientHome() {
 
             <Card>
               <CardHeader
-                title="Mes messages à l'équipe"
-                subtitle={reports.data ? (unreadReports ? `${unreadReports} pas encore lu(s) par l'équipe` : "Tous lus par l'équipe") : undefined}
-                icon="message"
+                title="Mes déclarations"
+                subtitle={reports.data ? (unreadReports ? `${unreadReports} pas encore prise(s) en compte` : "Toutes prises en compte par l'équipe") : undefined}
+                icon="clipboard"
                 actions={<ButtonLink to="/mes-messages" size="sm" variant="ghost" iconRight="arrowRight">Ouvrir</ButtonLink>}
               />
               {reports.error ? (
@@ -694,12 +694,15 @@ export function MyMessagesPage() {
   if (!user.patient_id) return <NotLinked />;
   return (
     <div className="space-y-5">
-      <PageHeader title="Mes messages" description="Signalez un symptôme, une mesure ou posez une question à votre équipe soignante." />
+      <PageHeader
+        title="Mes déclarations"
+        description="Signalez un symptôme, une mesure, posez une question ou transmettez une information à votre équipe soignante. Pour échanger directement, utilisez la messagerie."
+      />
       <Notice tone="danger" icon="alert" title="Ce n'est pas un service d'urgence">
         En cas de saignement, de douleurs fortes, de fièvre ou de malaise, rendez-vous immédiatement au centre de santé ou appelez les secours.
       </Notice>
       <Card>
-        <CardHeader title="Nouveau message" icon="message" />
+        <CardHeader title="Nouvelle déclaration" icon="clipboard" />
         <form
           className="space-y-4"
           onSubmit={(event) => {
@@ -718,7 +721,7 @@ export function MyMessagesPage() {
         </form>
       </Card>
       <Card>
-        <CardHeader title="Messages envoyés" icon="list" />
+        <CardHeader title="Déclarations envoyées" icon="list" />
         {reports.error ? (
           <ErrorState error={reports.error} onRetry={reports.reload} />
         ) : !reports.data ? (

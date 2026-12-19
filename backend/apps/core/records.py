@@ -164,6 +164,7 @@ def transition(
             raise Conflict(current={"version": locked.version})
         if getattr(locked, field) not in allowed_from:
             raise InvalidState(f"Action impossible : état actuel « {getattr(locked, field)} ».")
+        previous_state = getattr(locked, field)
         if hasattr(locked, "version"):
             RecordRevision.objects.create(
                 entity=entity,
@@ -184,6 +185,11 @@ def transition(
         request=request,
         resource_type=entity,
         resource_id=locked.pk,
-        metadata={"patient_id": str(_patient_id(locked))} if _patient_id(locked) else None,
+        metadata={
+            # Changement d'état (valeurs codées, jamais de contenu médical).
+            "from": str(previous_state),
+            "to": str(getattr(locked, field)),
+            **({"patient_id": str(_patient_id(locked))} if _patient_id(locked) else {}),
+        },
     )
     return locked

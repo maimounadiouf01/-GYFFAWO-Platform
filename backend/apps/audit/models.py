@@ -33,6 +33,16 @@ class AuditLog(models.Model):
     outcome = models.CharField(max_length=10)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
+    # Structure de rattachement de l'évènement : celle du dossier patient concerné
+    # s'il y en a un, sinon celle de l'acteur. Sert au cloisonnement par structure.
+    structure = models.ForeignKey(
+        "structures.Structure",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=True,
+    )
 
     objects = AuditQuerySet.as_manager()
 

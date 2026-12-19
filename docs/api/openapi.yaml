@@ -262,7 +262,10 @@ paths:
 
         - Patiente : ses propres rendez-vous ; POST = demande (structure, créneau souhaité).
         - Sage-femme / infirmier·ère : rendez-vous de sa structure ; POST = rendez-vous confirmé.
-        Filtres : `?status=`, `?upcoming=true`.
+        Filtres : `status` (une ou plusieurs valeurs séparées par des virgules),
+        `upcoming=true`, `from` / `to` (AAAA-MM-JJ, sur le créneau retenu sinon souhaité),
+        `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif,
+        référence RDV-…), `ordering` (`date`, `-date`, `status`, `-created_at`).
       parameters:
       - name: page
         required: false
@@ -294,7 +297,10 @@ paths:
 
         - Patiente : ses propres rendez-vous ; POST = demande (structure, créneau souhaité).
         - Sage-femme / infirmier·ère : rendez-vous de sa structure ; POST = rendez-vous confirmé.
-        Filtres : `?status=`, `?upcoming=true`.
+        Filtres : `status` (une ou plusieurs valeurs séparées par des virgules),
+        `upcoming=true`, `from` / `to` (AAAA-MM-JJ, sur le créneau retenu sinon souhaité),
+        `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif,
+        référence RDV-…), `ordering` (`date`, `-date`, `status`, `-created_at`).
       tags:
       - appointments
       requestBody:
@@ -326,7 +332,10 @@ paths:
 
         - Patiente : ses propres rendez-vous ; POST = demande (structure, créneau souhaité).
         - Sage-femme / infirmier·ère : rendez-vous de sa structure ; POST = rendez-vous confirmé.
-        Filtres : `?status=`, `?upcoming=true`.
+        Filtres : `status` (une ou plusieurs valeurs séparées par des virgules),
+        `upcoming=true`, `from` / `to` (AAAA-MM-JJ, sur le créneau retenu sinon souhaité),
+        `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif,
+        référence RDV-…), `ordering` (`date`, `-date`, `status`, `-created_at`).
       parameters:
       - in: path
         name: id
@@ -349,7 +358,10 @@ paths:
   /api/v1/appointments/{id}/cancel/:
     post:
       operationId: appointments_cancel_create
-      description: Annulation par la patiente (ses rendez-vous) ou par la structure.
+      description: |-
+        Annulation par la patiente (ses rendez-vous) ou par la structure.
+
+        Le motif (`reason`) est obligatoire pour la structure, facultatif pour la patiente.
       parameters:
       - in: path
         name: id
@@ -360,6 +372,17 @@ paths:
         required: true
       tags:
       - appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
       security:
       - jwtAuth: []
       responses:
@@ -377,7 +400,10 @@ paths:
 
         - Patiente : ses propres rendez-vous ; POST = demande (structure, créneau souhaité).
         - Sage-femme / infirmier·ère : rendez-vous de sa structure ; POST = rendez-vous confirmé.
-        Filtres : `?status=`, `?upcoming=true`.
+        Filtres : `status` (une ou plusieurs valeurs séparées par des virgules),
+        `upcoming=true`, `from` / `to` (AAAA-MM-JJ, sur le créneau retenu sinon souhaité),
+        `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif,
+        référence RDV-…), `ordering` (`date`, `-date`, `status`, `-created_at`).
       parameters:
       - in: path
         name: id
@@ -439,7 +465,10 @@ paths:
 
         - Patiente : ses propres rendez-vous ; POST = demande (structure, créneau souhaité).
         - Sage-femme / infirmier·ère : rendez-vous de sa structure ; POST = rendez-vous confirmé.
-        Filtres : `?status=`, `?upcoming=true`.
+        Filtres : `status` (une ou plusieurs valeurs séparées par des virgules),
+        `upcoming=true`, `from` / `to` (AAAA-MM-JJ, sur le créneau retenu sinon souhaité),
+        `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif,
+        référence RDV-…), `ordering` (`date`, `-date`, `status`, `-created_at`).
       parameters:
       - in: path
         name: id
@@ -470,6 +499,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Appointment'
           description: ''
+  /api/v1/appointments/{id}/history/:
+    get:
+      operationId: appointments_history_list
+      description: Historique des statuts, reconstitué depuis le journal d'audit (ajout
+        seul).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un(une) Chaîne UUID identifiant ce(cette) appointment.
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - appointments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedHistoryEntryList'
+          description: ''
   /api/v1/appointments/{id}/no-show/:
     post:
       operationId: appointments_no_show_create
@@ -478,7 +543,10 @@ paths:
 
         - Patiente : ses propres rendez-vous ; POST = demande (structure, créneau souhaité).
         - Sage-femme / infirmier·ère : rendez-vous de sa structure ; POST = rendez-vous confirmé.
-        Filtres : `?status=`, `?upcoming=true`.
+        Filtres : `status` (une ou plusieurs valeurs séparées par des virgules),
+        `upcoming=true`, `from` / `to` (AAAA-MM-JJ, sur le créneau retenu sinon souhaité),
+        `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif,
+        référence RDV-…), `ordering` (`date`, `-date`, `status`, `-created_at`).
       parameters:
       - in: path
         name: id
@@ -498,15 +566,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/Appointment'
           description: ''
+  /api/v1/appointments/stats/:
+    get:
+      operationId: appointments_stats_retrieve
+      description: Indicateurs du périmètre du compte (mêmes règles d'accès que la
+        liste).
+      tags:
+      - appointments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentStats'
+          description: ''
   /api/v1/audit/logs/:
     get:
       operationId: audit_logs_list
       description: |-
         Journal d'audit (lecture seule).
 
-        Super-administrateur : tout le journal. Administrateur de structure : actions des
-        comptes de sa structure. Filtres : `action` (préfixe), `outcome`, `actor`,
-        `resource_type`, `resource_id`, `from`, `to` (AAAA-MM-JJ).
+        Super-administrateur : tout le journal (filtre `structure` possible).
+        Administrateur de structure : évènements rattachés à sa structure (dossiers de
+        ses patientes, y compris les accès externes) et actions des comptes de sa
+        structure ; jamais ceux d'une autre structure (cloisonnement côté serveur).
+        Filtres : `action` (préfixe, ex. « patient. »), `outcome`, `actor`, `actor_role`,
+        `structure`, `resource_type`, `resource_id`, `from`, `to` (AAAA-MM-JJ), `search`
+        (action, e-mail ou nom de l'acteur, identifiant de ressource).
         La consultation du journal est elle-même journalisée.
       parameters:
       - name: page
@@ -531,6 +619,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedAuditLogList'
+          description: ''
+  /api/v1/audit/logs/{id}/:
+    get:
+      operationId: audit_logs_retrieve
+      description: |-
+        Journal d'audit (lecture seule).
+
+        Super-administrateur : tout le journal (filtre `structure` possible).
+        Administrateur de structure : évènements rattachés à sa structure (dossiers de
+        ses patientes, y compris les accès externes) et actions des comptes de sa
+        structure ; jamais ceux d'une autre structure (cloisonnement côté serveur).
+        Filtres : `action` (préfixe, ex. « patient. »), `outcome`, `actor`, `actor_role`,
+        `structure`, `resource_type`, `resource_id`, `from`, `to` (AAAA-MM-JJ), `search`
+        (action, e-mail ou nom de l'acteur, identifiant de ressource).
+        La consultation du journal est elle-même journalisée.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un(une) valeur entière unique identifiant ce(cette) audit log.
+        required: true
+      tags:
+      - audit
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLog'
           description: ''
   /api/v1/auth/login/:
     post:
@@ -2307,8 +2427,12 @@ paths:
   /api/v1/care/self-reports/:
     get:
       operationId: care_self_reports_list
-      description: Informations déclarées par les patientes (lecture et acquittement
-        par les soignants).
+      description: |-
+        Déclarations des patientes (lecture et prise en compte par les soignants).
+
+        Filtres : `patient`, `reviewed` (true/false), `category` (valeurs existantes,
+        séparées par des virgules), `from` / `to` (AAAA-MM-JJ), `search` (n° de dossier,
+        nom, référence DEC-…). Lectures et prise en compte journalisées.
       parameters:
       - name: page
         required: false
@@ -2331,13 +2455,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedPatientSelfReportList'
+                $ref: '#/components/schemas/PaginatedStaffSelfReportList'
           description: ''
   /api/v1/care/self-reports/{id}/:
     get:
       operationId: care_self_reports_retrieve
-      description: Informations déclarées par les patientes (lecture et acquittement
-        par les soignants).
+      description: |-
+        Déclarations des patientes (lecture et prise en compte par les soignants).
+
+        Filtres : `patient`, `reviewed` (true/false), `category` (valeurs existantes,
+        séparées par des virgules), `from` / `to` (AAAA-MM-JJ), `search` (n° de dossier,
+        nom, référence DEC-…). Lectures et prise en compte journalisées.
       parameters:
       - in: path
         name: id
@@ -2355,13 +2483,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PatientSelfReport'
+                $ref: '#/components/schemas/StaffSelfReport'
           description: ''
   /api/v1/care/self-reports/{id}/review/:
     post:
       operationId: care_self_reports_review_create
-      description: Informations déclarées par les patientes (lecture et acquittement
-        par les soignants).
+      description: |-
+        Déclarations des patientes (lecture et prise en compte par les soignants).
+
+        Filtres : `patient`, `reviewed` (true/false), `category` (valeurs existantes,
+        séparées par des virgules), `from` / `to` (AAAA-MM-JJ), `search` (n° de dossier,
+        nom, référence DEC-…). Lectures et prise en compte journalisées.
       parameters:
       - in: path
         name: id
@@ -2379,7 +2511,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PatientSelfReport'
+                $ref: '#/components/schemas/StaffSelfReport'
           description: ''
   /api/v1/care/vital-signs/:
     get:
@@ -2811,11 +2943,221 @@ paths:
       responses:
         '200':
           description: Objet
+  /api/v1/messaging/conversations/:
+    get:
+      operationId: messaging_conversations_list
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Nom de l'interlocuteur
+      tags:
+      - messaging
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conversation'
+          description: ''
+    post:
+      operationId: messaging_conversations_create
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      tags:
+      - messaging
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConversationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConversationCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+          description: ''
+  /api/v1/messaging/conversations/{id}/:
+    get:
+      operationId: messaging_conversations_retrieve
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un(une) Chaîne UUID identifiant ce(cette) conversation.
+        required: true
+      tags:
+      - messaging
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+          description: ''
+  /api/v1/messaging/conversations/{id}/messages/:
+    get:
+      operationId: messaging_conversations_messages_retrieve
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      parameters:
+      - in: query
+        name: after
+        schema:
+          type: string
+        description: Messages postérieurs (ISO 8601)
+      - in: query
+        name: before
+        schema:
+          type: string
+        description: Messages antérieurs (ISO 8601)
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un(une) Chaîne UUID identifiant ce(cette) conversation.
+        required: true
+      tags:
+      - messaging
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePage'
+          description: ''
+    post:
+      operationId: messaging_conversations_messages_create
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un(une) Chaîne UUID identifiant ce(cette) conversation.
+        required: true
+      tags:
+      - messaging
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectMessageCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DirectMessageCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DirectMessageCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectMessage'
+          description: ''
+  /api/v1/messaging/conversations/{id}/read/:
+    post:
+      operationId: messaging_conversations_read_create
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un(une) Chaîne UUID identifiant ce(cette) conversation.
+        required: true
+      tags:
+      - messaging
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationRead'
+          description: ''
+  /api/v1/messaging/conversations/contacts/:
+    get:
+      operationId: messaging_conversations_contacts_list
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - messaging
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Contact'
+          description: ''
+  /api/v1/messaging/conversations/unread-count/:
+    get:
+      operationId: messaging_conversations_unread_count_retrieve
+      description: Conversations du compte connecté. Seuls les deux participants y
+        ont accès.
+      tags:
+      - messaging
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagesUnread'
+          description: ''
   /api/v1/notifications/:
     get:
       operationId: notifications_list
-      description: Notifications du compte connecté (tous profils). `?unread=true`
-        pour les non lues.
+      description: |-
+        Notifications du compte connecté (tous profils).
+
+        Filtres : `unread=true` (non lues), `read=true` (lues), `kind` (type, plusieurs
+        valeurs séparées par des virgules), `from` / `to` (AAAA-MM-JJ).
       parameters:
       - name: page
         required: false
@@ -2843,8 +3185,11 @@ paths:
   /api/v1/notifications/{id}/read/:
     post:
       operationId: notifications_read_create
-      description: Notifications du compte connecté (tous profils). `?unread=true`
-        pour les non lues.
+      description: |-
+        Notifications du compte connecté (tous profils).
+
+        Filtres : `unread=true` (non lues), `read=true` (lues), `kind` (type, plusieurs
+        valeurs séparées par des virgules), `from` / `to` (AAAA-MM-JJ).
       parameters:
       - in: path
         name: id
@@ -2867,8 +3212,11 @@ paths:
   /api/v1/notifications/read-all/:
     post:
       operationId: notifications_read_all_create
-      description: Notifications du compte connecté (tous profils). `?unread=true`
-        pour les non lues.
+      description: |-
+        Notifications du compte connecté (tous profils).
+
+        Filtres : `unread=true` (non lues), `read=true` (lues), `kind` (type, plusieurs
+        valeurs séparées par des virgules), `from` / `to` (AAAA-MM-JJ).
       tags:
       - notifications
       security:
@@ -2883,8 +3231,11 @@ paths:
   /api/v1/notifications/unread-count/:
     get:
       operationId: notifications_unread_count_retrieve
-      description: Notifications du compte connecté (tous profils). `?unread=true`
-        pour les non lues.
+      description: |-
+        Notifications du compte connecté (tous profils).
+
+        Filtres : `unread=true` (non lues), `read=true` (lues), `kind` (type, plusieurs
+        valeurs séparées par des virgules), `from` / `to` (AAAA-MM-JJ).
       tags:
       - notifications
       security:
@@ -4582,6 +4933,9 @@ components:
           type: string
           format: uuid
           readOnly: true
+        reference:
+          type: string
+          readOnly: true
         structure:
           type: string
           format: uuid
@@ -4594,11 +4948,34 @@ components:
           format: uuid
           readOnly: true
           nullable: true
+        patient_record_number:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          nullable: true
+          readOnly: true
         patient_account:
           type: string
           format: uuid
           readOnly: true
           nullable: true
+        requested_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        requested_by_role:
+          type: string
+          readOnly: true
+        handled_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        handled_by_name:
+          type: string
+          nullable: true
+          readOnly: true
         requested_start:
           type: string
           format: date-time
@@ -4635,10 +5012,17 @@ components:
           readOnly: true
       required:
       - created_at
+      - handled_by
+      - handled_by_name
       - id
       - patient
       - patient_account
+      - patient_name
+      - patient_record_number
       - reason
+      - reference
+      - requested_by_name
+      - requested_by_role
       - requested_start
       - response_note
       - scheduled_start
@@ -4647,6 +5031,22 @@ components:
       - structure_name
       - updated_at
       - version
+    AppointmentStats:
+      type: object
+      properties:
+        today:
+          type: integer
+        requested:
+          type: integer
+        confirmed_upcoming:
+          type: integer
+        cancelled:
+          type: integer
+      required:
+      - cancelled
+      - confirmed_upcoming
+      - requested
+      - today
     AppointmentStatusEnum:
       enum:
       - requested
@@ -4689,7 +5089,21 @@ components:
           type: string
           format: email
           readOnly: true
+        actor_name:
+          type: string
+          nullable: true
+          readOnly: true
         actor_role:
+          type: string
+          readOnly: true
+        structure_id:
+          type: string
+          format: uuid
+          readOnly: true
+        structure_name:
+          type: string
+          readOnly: true
+        structure_code:
           type: string
           readOnly: true
         action:
@@ -4714,6 +5128,7 @@ components:
       - action
       - actor_email
       - actor_id
+      - actor_name
       - actor_role
       - id
       - ip_address
@@ -4722,6 +5137,9 @@ components:
       - outcome
       - resource_id
       - resource_type
+      - structure_code
+      - structure_id
+      - structure_name
     BloodGroupEnum:
       enum:
       - A
@@ -4736,6 +5154,12 @@ components:
         * `AB` - AB
         * `O` - O
         * `unknown` - Inconnu
+    CancelRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
     CareInstruction:
       type: object
       description: |-
@@ -5062,6 +5486,74 @@ components:
         * `draft` - Brouillon
         * `validated` - Validée
         * `entered_in_error` - Saisie erronée (annulée)
+    Contact:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+          title: Rôle
+        structure_name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
+      - role
+      - structure_name
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        interlocutor:
+          $ref: '#/components/schemas/Contact'
+        last_message:
+          type: string
+          nullable: true
+        last_message_is_mine:
+          type: boolean
+        last_message_at:
+          type: string
+          format: date-time
+          nullable: true
+        unread_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - interlocutor
+      - last_message
+      - last_message_at
+      - last_message_is_mine
+      - unread_count
+    ConversationCreateRequest:
+      type: object
+      properties:
+        user:
+          type: string
+          format: uuid
+      required:
+      - user
+    ConversationRead:
+      type: object
+      properties:
+        unread:
+          type: integer
+      required:
+      - unread
     DecisionEnum:
       enum:
       - local_care
@@ -5085,6 +5577,53 @@ components:
         response_note:
           type: string
           maxLength: 500
+    DirectMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        conversation:
+          type: string
+          format: uuid
+          readOnly: true
+        sender:
+          type: string
+          format: uuid
+          readOnly: true
+        body:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
+        read_by_recipient:
+          type: boolean
+          description: 'Pour un message envoyé : l''interlocuteur a ouvert la conversation
+            depuis.'
+          readOnly: true
+      required:
+      - body
+      - conversation
+      - created_at
+      - id
+      - is_mine
+      - read_by_recipient
+      - sender
+    DirectMessageCreateRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      required:
+      - body
     Document:
       type: object
       description: |-
@@ -5405,6 +5944,32 @@ components:
       - category
       - name
       - patient
+    HistoryEntry:
+      type: object
+      properties:
+        occurred_at:
+          type: string
+          format: date-time
+        action:
+          type: string
+        from_status:
+          type: string
+          nullable: true
+        to_status:
+          type: string
+          nullable: true
+        actor_name:
+          type: string
+          nullable: true
+        actor_role:
+          type: string
+      required:
+      - action
+      - actor_name
+      - actor_role
+      - from_status
+      - occurred_at
+      - to_status
     Instruction:
       type: object
       properties:
@@ -5791,6 +6356,18 @@ components:
         * `message` - Message
         * `info_request` - Demande de compléments (spécialiste)
         * `info_response` - Compléments fournis (demandeur)
+    MessagePage:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DirectMessage'
+        has_more:
+          type: boolean
+      required:
+      - has_more
+      - results
     MessageRequest:
       type: object
       properties:
@@ -5802,6 +6379,13 @@ components:
           type: string
           format: uuid
           nullable: true
+    MessagesUnread:
+      type: object
+      properties:
+        unread:
+          type: integer
+      required:
+      - unread
     MethodEnum:
       enum:
       - oral
@@ -5855,15 +6439,36 @@ components:
         is_read:
           type: boolean
           readOnly: true
+        actor_name:
+          type: string
+          nullable: true
+          readOnly: true
+        actor_role:
+          type: string
+          readOnly: true
+        structure_name:
+          type: string
+          readOnly: true
+        record_number:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
       required:
+      - actor_name
+      - actor_role
       - body
       - created_at
       - id
       - is_read
       - kind
       - read_at
+      - record_number
       - resource_id
       - resource_type
+      - status
+      - structure_name
       - title
     NotificationKindEnum:
       enum:
@@ -5873,6 +6478,8 @@ components:
       - appointment
       - record
       - security
+      - message
+      - declaration
       type: string
       description: |-
         * `teleexpertise` - Téléexpertise
@@ -5881,6 +6488,8 @@ components:
         * `appointment` - Rendez-vous
         * `record` - Dossier
         * `security` - Sécurité
+        * `message` - Message
+        * `declaration` - Déclaration
     OperationRequest:
       type: object
       properties:
@@ -6183,6 +6792,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExamResult'
+    PaginatedHistoryEntryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEntry'
     PaginatedMedicalAlertList:
       type: object
       required:
@@ -6321,29 +6953,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Patient'
-    PaginatedPatientSelfReportList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/PatientSelfReport'
     PaginatedPregnancyList:
       type: object
       required:
@@ -6436,6 +7045,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Revision'
+    PaginatedStaffSelfReportList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffSelfReport'
     PaginatedStructureList:
       type: object
       required:
@@ -6775,11 +7407,6 @@ components:
         id:
           type: string
           format: uuid
-        record_number:
-          type: string
-          minLength: 1
-          title: N° de dossier
-          maxLength: 50
         first_name:
           type: string
           minLength: 1
@@ -6965,6 +7592,11 @@ components:
           minLength: 1
           title: Nom
           maxLength: 200
+        code:
+          type: string
+          description: Proposé automatiquement si vide. Définitif dès le premier dossier
+            numéroté.
+          maxLength: 10
         kind:
           allOf:
           - $ref: '#/components/schemas/StructureKindEnum'
@@ -7130,8 +7762,8 @@ components:
           readOnly: true
         record_number:
           type: string
+          readOnly: true
           title: N° de dossier
-          maxLength: 50
         first_name:
           type: string
           title: Prénom
@@ -7164,6 +7796,19 @@ components:
         has_account:
           type: boolean
           readOnly: true
+        structure_name:
+          type: string
+          readOnly: true
+        structure_code:
+          type: string
+          readOnly: true
+        created_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        created_by_role:
+          type: string
+          readOnly: true
         version:
           type: integer
           readOnly: true
@@ -7177,11 +7822,15 @@ components:
           readOnly: true
       required:
       - created_at
+      - created_by_name
+      - created_by_role
       - first_name
       - has_account
       - last_name
       - record_number
+      - structure_code
       - structure_id
+      - structure_name
       - updated_at
       - version
     PatientRequest:
@@ -7190,11 +7839,6 @@ components:
         id:
           type: string
           format: uuid
-        record_number:
-          type: string
-          minLength: 1
-          title: N° de dossier
-          maxLength: 50
         first_name:
           type: string
           minLength: 1
@@ -7229,7 +7873,6 @@ components:
       required:
       - first_name
       - last_name
-      - record_number
     PatientRequestRequest:
       type: object
       description: Demande faite par une patiente depuis son espace.
@@ -8045,6 +8688,82 @@ components:
       - first_name
       - id
       - last_name
+    StaffSelfReport:
+      type: object
+      description: 'Vue soignant d''une déclaration : contexte du dossier et traçabilité.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/SelfReportCategoryEnum'
+          readOnly: true
+        content:
+          type: string
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        reviewed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        patient_record_number:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        structure_name:
+          type: string
+          readOnly: true
+        submitted_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        submitted_by_role:
+          type: string
+          readOnly: true
+        reviewed_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - category
+      - content
+      - created_at
+      - patient_id
+      - patient_name
+      - patient_record_number
+      - reference
+      - reviewed_at
+      - reviewed_by_id
+      - reviewed_by_name
+      - status
+      - structure_name
+      - submitted_by_name
+      - submitted_by_role
+      - version
     Structure:
       type: object
       properties:
@@ -8056,6 +8775,14 @@ components:
           type: string
           title: Nom
           maxLength: 200
+        code:
+          type: string
+          description: Proposé automatiquement si vide. Définitif dès le premier dossier
+            numéroté.
+          maxLength: 10
+        code_locked:
+          type: boolean
+          readOnly: true
         kind:
           allOf:
           - $ref: '#/components/schemas/StructureKindEnum'
@@ -8076,6 +8803,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - code_locked
       - created_at
       - id
       - kind
@@ -8098,6 +8826,11 @@ components:
           minLength: 1
           title: Nom
           maxLength: 200
+        code:
+          type: string
+          description: Proposé automatiquement si vide. Définitif dès le premier dossier
+            numéroté.
+          maxLength: 10
         kind:
           allOf:
           - $ref: '#/components/schemas/StructureKindEnum'

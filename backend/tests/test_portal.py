@@ -144,7 +144,7 @@ def test_self_report_is_distinct_from_clinical_data(
         f"{P}self-reports/", {"category": "measurement", "content": "Poids 70 kg"}
     )
     assert r.status_code == 201
-    assert sage_femme.notifications.filter(kind="record").exists()
+    assert sage_femme.notifications.filter(kind="declaration").exists()
     vitals = client_for(sage_femme).get("/api/v1/care/vital-signs/").json()
     assert vitals["count"] == 0  # jamais transformé en donnée clinique automatiquement
 

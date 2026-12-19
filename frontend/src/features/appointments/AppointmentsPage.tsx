@@ -2,23 +2,53 @@
  * Rendez-vous (`/appointments/`).
  * - Patiente : demande un créneau à une structure active, annule ses demandes.
  * - Sage-femme / infirmier·ère : fixe un rendez-vous (patiente du périmètre), confirme
- *   (éventuellement sur un autre créneau, avec note), refuse, annule, marque honoré / absence.
+ *   (éventuellement sur un autre créneau, avec note), refuse, annule avec motif,
+ *   marque honoré / absence.
+ * Liste filtrable (recherche, statut, période, structure, « mes rendez-vous »), tri
+ * serveur, indicateurs, vue calendrier (jour / semaine / mois), fiche détaillée avec
+ * historique des statuts. Actualisation automatique quand l'onglet est visible.
  */
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { api } from "../../api/endpoints";
-import { useAction, useQuery } from "../../api/hooks";
+import { useAction, useDebounced, usePolling, useQuery } from "../../api/hooks";
 import type { Appointment, AppointmentStatus, Patient } from "../../api/types";
 import { useUser } from "../../auth/AuthContext";
-import { Badge, Button, Card, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, Notice, PageHeader, Pagination, SelectField, Skeleton, Tabs, TextArea, TextField, useToast } from "../../components/ui";
-import { formatDateLong, formatTime, fromDateTimeLocal, fullName, toDateTimeLocal } from "../../lib/format";
+import {
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  DescriptionList,
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  FormActions,
+  FormError,
+  FormGrid,
+  Modal,
+  Notice,
+  PageHeader,
+  Pagination,
+  SearchInput,
+  SelectField,
+  Skeleton,
+  StatCard,
+  StatGrid,
+  Tabs,
+  TextArea,
+  TextField,
+  useToast,
+} from "../../components/ui";
+import { dayKey, formatDateLong, formatDateTime, formatTime, fromDateTimeLocal, toDateTimeLocal } from "../../lib/format";
 import { newId } from "../../lib/id";
-import { APPOINTMENT_STATUS } from "../../lib/labels";
+import { APPOINTMENT_STATUS, ROLE_LABELS, optionsOf } from "../../lib/labels";
 import { isPatient } from "../../lib/roles";
-import { useStructures, usePatients } from "../shared/lookups";
+import { useStructures } from "../shared/lookups";
 import { PatientPicker } from "../shared/PatientPicker";
 
-type View = "upcoming" | AppointmentStatus | "all";
 const TAGS = ["appointments"];
+const REFRESH_MS = 60_000;
+const slotOf = (item: Appointment) => item.scheduled_start ?? item.requested_start;
 
 function minDateTime() {
   const soon = new Date(Date.now() + 5 * 60 * 1000);
@@ -163,96 +193,394 @@ function DecisionModal({ appointment, mode, onClose }: { appointment: Appointmen
   );
 }
 
-function AppointmentRow({ item, patientName, staff }: { item: Appointment; patientName: string; staff: boolean }) {
+const ACTION_LABELS: Record<string, string> = {
+  create: "Création",
+  confirm: "Confirmation",
+  decline: "Refus",
+  cancel: "Annulation",
+  complete: "Rendez-vous honoré",
+  no_show: "Absence constatée",
+  update: "Modification",
+};
+
+function StatusBadge({ status }: { status: AppointmentStatus }) {
+  return <Badge tone={APPOINTMENT_STATUS[status].tone}>{APPOINTMENT_STATUS[status].label}</Badge>;
+}
+
+function CancelModal({ appointment, staff, onClose, onDone }: { appointment: Appointment; staff: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const [deciding, setDeciding] = useState<"confirm" | "decline" | null>(null);
-  const move = useAction(
-    (name: "cancel" | "complete" | "noShow") => api.appointments[name](item.id),
-    { invalidates: TAGS, onSuccess: () => toast("Rendez-vous mis à jour.", "success") },
-  );
-  const when = item.scheduled_start ?? item.requested_start;
-  const open = item.status === "requested" || item.status === "confirmed";
+  const action = useAction((reason: string) => api.appointments.cancel(appointment.id, reason), {
+    invalidates: TAGS,
+    onSuccess: () => {
+      toast("Rendez-vous annulé.", "success");
+      onDone();
+    },
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void action.run(String(new FormData(event.currentTarget).get("reason") ?? "").trim());
+  }
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-      <div className="flex min-w-0 flex-1 gap-4">
-        <div className="w-14 shrink-0 text-center">
-          <p className="text-lg font-semibold tabular">{formatTime(when)}</p>
-        </div>
-        <div className="min-w-0">
-          <p className="font-semibold">
-            {staff ? patientName : item.structure_name} <Badge tone={APPOINTMENT_STATUS[item.status].tone}>{APPOINTMENT_STATUS[item.status].label}</Badge>
-          </p>
-          {item.reason && <p className="text-base">{item.reason}</p>}
-          {item.status === "requested" && <p className="text-sm text-ink-muted">Créneau souhaité, en attente de confirmation.</p>}
-          {item.scheduled_start && item.scheduled_start !== item.requested_start && (
-            <p className="text-sm text-ink-muted">Demandé initialement : {formatDateLong(item.requested_start)} {formatTime(item.requested_start)}</p>
-          )}
-          {item.response_note && <p className="text-sm text-ink-soft">Note : {item.response_note}</p>}
-          {move.error && <p className="text-sm text-danger-600">{move.error}</p>}
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-1">
-        {staff && item.status === "requested" && (
-          <>
-            <Button size="sm" variant="primary" onClick={() => setDeciding("confirm")}>
-              Confirmer
-            </Button>
-            <Button size="sm" onClick={() => setDeciding("decline")}>
-              Refuser
-            </Button>
-          </>
-        )}
-        {staff && item.status === "confirmed" && (
-          <>
-            <Button size="sm" onClick={() => setDeciding("confirm")}>
-              Changer le créneau
-            </Button>
-            <Button size="sm" variant="subtle" icon="check" loading={move.busy} onClick={() => void move.run("complete")}>
-              Honoré
-            </Button>
-            <Button size="sm" variant="ghost" loading={move.busy} onClick={() => void move.run("noShow")}>
-              Absence
-            </Button>
-          </>
-        )}
-        {open && (
-          <Button size="sm" variant="ghost" icon="x" loading={move.busy} onClick={() => void move.run("cancel")}>
-            Annuler
+    <Modal open onClose={onClose} title="Annuler le rendez-vous" description={`${appointment.reference} · ${formatDateLong(slotOf(appointment))} à ${formatTime(slotOf(appointment))}`} size="sm">
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <TextArea
+          label="Motif d'annulation"
+          name="reason"
+          maxLength={500}
+          required={staff}
+          optional={!staff}
+          hint={staff ? "Communiqué à la patiente si elle dispose d'un compte." : undefined}
+          error={action.fieldErrors.reason}
+        />
+        <FormError message={action.error} />
+        <FormActions>
+          <Button onClick={onClose}>Retour</Button>
+          <Button type="submit" variant="danger" loading={action.busy}>
+            Annuler le rendez-vous
           </Button>
-        )}
-      </div>
-      {deciding && <DecisionModal appointment={item} mode={deciding} onClose={() => setDeciding(null)} />}
-    </li>
+        </FormActions>
+      </form>
+    </Modal>
   );
 }
+
+function AppointmentDetail({ appointment, staff, onClose }: { appointment: Appointment; staff: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const [deciding, setDeciding] = useState<"confirm" | "decline" | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const current = useQuery(() => api.appointments.get(appointment.id), [appointment.id], { tags: TAGS });
+  const history = useQuery(() => api.appointments.history(appointment.id), [appointment.id], { tags: TAGS });
+  const item = current.data ?? appointment;
+  const move = useAction((name: "complete" | "noShow") => api.appointments[name](item.id), {
+    invalidates: TAGS,
+    onSuccess: () => toast("Rendez-vous mis à jour.", "success"),
+  });
+  const open = item.status === "requested" || item.status === "confirmed";
+
+  if (deciding) return <DecisionModal appointment={item} mode={deciding} onClose={() => setDeciding(null)} />;
+  if (cancelling) return <CancelModal appointment={item} staff={staff} onClose={() => setCancelling(false)} onDone={() => setCancelling(false)} />;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          Rendez-vous <span className="font-mono text-base text-ink-soft">{item.reference}</span>
+        </span>
+      }
+      description={`${formatDateLong(slotOf(item))} à ${formatTime(slotOf(item))}`}
+    >
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={item.status} />
+          {item.status === "requested" && <span className="text-sm text-ink-muted">Créneau souhaité, en attente de confirmation.</span>}
+        </div>
+        <DescriptionList
+          items={[
+            { label: "Patiente", value: item.patient_name ?? "—", empty: !item.patient_name },
+            {
+              label: "N° de dossier",
+              value: item.patient_record_number ?? "Compte non relié à un dossier",
+              empty: !item.patient_record_number,
+            },
+            { label: "Structure", value: item.structure_name },
+            { label: "Professionnel responsable", value: item.handled_by_name ?? "Non attribué", empty: !item.handled_by_name },
+            { label: "Créneau demandé", value: formatDateTime(item.requested_start) },
+            { label: "Créneau retenu", value: item.scheduled_start ? formatDateTime(item.scheduled_start) : "—", empty: !item.scheduled_start },
+            { label: "Motif", value: item.reason || "—", empty: !item.reason },
+            {
+              label: "Demandé par",
+              value: item.requested_by_name ? `${item.requested_by_name} (${ROLE_LABELS[item.requested_by_role]})` : "—",
+            },
+            ...(item.response_note ? [{ label: "Note / motif", value: item.response_note }] : []),
+            { label: "Créé le", value: formatDateTime(item.created_at) },
+          ]}
+        />
+        <section aria-labelledby="appt-history">
+          <h3 id="appt-history" className="mb-2 text-base font-semibold">
+            Historique des statuts
+          </h3>
+          {history.error ? (
+            <p className="text-base text-danger-600">{history.error.message}</p>
+          ) : !history.data ? (
+            <Skeleton lines={2} />
+          ) : history.data.length === 0 ? (
+            <p className="text-base text-ink-muted">Aucun changement enregistré.</p>
+          ) : (
+            <ol className="space-y-3 border-l border-line pl-4">
+              {history.data.map((entry, index) => (
+                <li key={`${entry.occurred_at}-${index}`} className="relative">
+                  <span className="absolute top-1.5 -left-[21px] h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand-500" aria-hidden="true" />
+                  <p className="text-base font-medium">
+                    {ACTION_LABELS[entry.action] ?? entry.action}
+                    {entry.to_status && entry.to_status in APPOINTMENT_STATUS && (
+                      <span className="ml-2">
+                        <StatusBadge status={entry.to_status as AppointmentStatus} />
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    {formatDateTime(entry.occurred_at)}
+                    {entry.actor_name && ` · ${entry.actor_name}`}
+                    {entry.actor_role && ` (${ROLE_LABELS[entry.actor_role]})`}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+        <FormError message={move.error} />
+        <FormActions>
+          {staff && item.status === "requested" && (
+            <>
+              <Button onClick={() => setDeciding("decline")}>Refuser</Button>
+              <Button variant="primary" onClick={() => setDeciding("confirm")}>
+                Confirmer
+              </Button>
+            </>
+          )}
+          {staff && item.status === "confirmed" && (
+            <>
+              <Button variant="ghost" loading={move.busy} onClick={() => void move.run("noShow")}>
+                Absence
+              </Button>
+              <Button onClick={() => setDeciding("confirm")}>Changer le créneau</Button>
+              <Button variant="subtle" icon="check" loading={move.busy} onClick={() => void move.run("complete")}>
+                Honoré
+              </Button>
+            </>
+          )}
+          {open && (
+            <Button variant="danger" icon="x" onClick={() => setCancelling(true)}>
+              Annuler le rendez-vous
+            </Button>
+          )}
+          {!open && <Button onClick={onClose}>Fermer</Button>}
+        </FormActions>
+      </div>
+    </Modal>
+  );
+}
+
+// --- Calendrier ------------------------------------------------------------
+
+type CalendarMode = "day" | "week" | "month";
+
+function startOfDay(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+function addDays(date: Date, days: number) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+function startOfWeek(date: Date) {
+  const day = (date.getDay() + 6) % 7; // lundi = 0
+  return addDays(startOfDay(date), -day);
+}
+function rangeOf(mode: CalendarMode, anchor: Date): [Date, Date] {
+  if (mode === "day") return [startOfDay(anchor), startOfDay(anchor)];
+  if (mode === "week") {
+    const start = startOfWeek(anchor);
+    return [start, addDays(start, 6)];
+  }
+  const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+  return [startOfWeek(first), addDays(startOfWeek(last), 6)];
+}
+function shift(mode: CalendarMode, anchor: Date, direction: 1 | -1) {
+  if (mode === "day") return addDays(anchor, direction);
+  if (mode === "week") return addDays(anchor, 7 * direction);
+  return new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1);
+}
+const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+function CalendarItem({ item, staff, onOpen, compact }: { item: Appointment; staff: boolean; onOpen: (item: Appointment) => void; compact?: boolean }) {
+  const label = staff ? (item.patient_name ?? "Patiente") : item.structure_name;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item)}
+      className={`ui-cal-item ui-tone-${APPOINTMENT_STATUS[item.status].tone}`}
+      title={`${formatTime(slotOf(item))} · ${label} · ${APPOINTMENT_STATUS[item.status].label}`}
+    >
+      <span className="tabular font-semibold">{formatTime(slotOf(item))}</span>
+      {!compact && <span className="truncate">{label}</span>}
+      <span className="sr-only">
+        {compact ? label : ""} — {APPOINTMENT_STATUS[item.status].label}
+      </span>
+    </button>
+  );
+}
+
+function CalendarView({ staff, filters, onOpen }: { staff: boolean; filters: Record<string, string | undefined>; onOpen: (item: Appointment) => void }) {
+  const [mode, setMode] = useState<CalendarMode>("week");
+  const [anchor, setAnchor] = useState(() => new Date());
+  const [from, to] = rangeOf(mode, anchor);
+  const query = useQuery(
+    () => api.appointments.list({ ...filters, from: dayKey(from), to: dayKey(to), ordering: "date", page_size: 100 }),
+    [mode, dayKey(from), JSON.stringify(filters)],
+    { tags: TAGS },
+  );
+  usePolling(query.reload, REFRESH_MS);
+  const byDay = useMemo(() => {
+    const map = new Map<string, Appointment[]>();
+    for (const item of query.data?.results ?? []) {
+      const key = dayKey(slotOf(item));
+      map.set(key, [...(map.get(key) ?? []), item]);
+    }
+    return map;
+  }, [query.data]);
+  const days: Date[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) days.push(day);
+  const today = dayKey(new Date());
+  const title =
+    mode === "month"
+      ? anchor.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
+      : mode === "week"
+        ? `Semaine du ${formatDateLong(from)}`
+        : formatDateLong(anchor);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" icon="chevronLeft" aria-label="Période précédente" onClick={() => setAnchor(shift(mode, anchor, -1))} />
+          <Button size="sm" onClick={() => setAnchor(new Date())}>
+            Aujourd'hui
+          </Button>
+          <Button size="sm" icon="chevronRight" aria-label="Période suivante" onClick={() => setAnchor(shift(mode, anchor, 1))} />
+          <h2 className="ml-2 text-md font-semibold first-letter:uppercase">{title}</h2>
+        </div>
+        <Tabs<CalendarMode>
+          label="Affichage du calendrier"
+          value={mode}
+          onChange={setMode}
+          tabs={[
+            { value: "day", label: "Jour" },
+            { value: "week", label: "Semaine" },
+            { value: "month", label: "Mois" },
+          ]}
+        />
+      </div>
+      {query.error ? (
+        <ErrorState error={query.error} onRetry={query.reload} />
+      ) : !query.data ? (
+        <div className="p-5">
+          <Skeleton lines={5} />
+        </div>
+      ) : (
+        <>
+          {query.data.count > query.data.results.length && (
+            <p className="border-b border-line bg-warning-50 px-5 py-2 text-sm text-warning-600">
+              {query.data.count} rendez-vous sur la période : seuls les {query.data.results.length} premiers sont affichés. Affinez les filtres ou passez en vue liste.
+            </p>
+          )}
+          {mode === "day" ? (
+            (byDay.get(dayKey(anchor)) ?? []).length === 0 ? (
+              <EmptyState icon="calendar" title="Aucun rendez-vous ce jour" />
+            ) : (
+              <ul className="divide-y divide-line">
+                {(byDay.get(dayKey(anchor)) ?? []).map((item) => (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => onOpen(item)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left hover:bg-surface-soft">
+                      <span className="w-14 text-lg font-semibold tabular">{formatTime(slotOf(item))}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{staff ? (item.patient_name ?? "Patiente") : item.structure_name}</span>
+                        <span className="block text-sm text-ink-muted">
+                          {[item.patient_record_number, item.reason, item.handled_by_name].filter(Boolean).join(" · ") || item.reference}
+                        </span>
+                      </span>
+                      <StatusBadge status={item.status} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : (
+            <div className={mode === "month" ? "ui-cal ui-cal-month" : "ui-cal ui-cal-week"}>
+              {WEEKDAYS.map((name) => (
+                <div key={name} className="ui-cal-head" aria-hidden="true">
+                  {name}
+                </div>
+              ))}
+              {days.map((day) => {
+                const key = dayKey(day);
+                const list = byDay.get(key) ?? [];
+                const outside = mode === "month" && day.getMonth() !== anchor.getMonth();
+                const visible = mode === "month" ? list.slice(0, 3) : list;
+                return (
+                  <section key={key} className={`ui-cal-day${outside ? " ui-cal-outside" : ""}${key === today ? " ui-cal-today" : ""}`} aria-label={formatDateLong(day)}>
+                    <button
+                      type="button"
+                      className="ui-cal-date"
+                      onClick={() => {
+                        setAnchor(day);
+                        setMode("day");
+                      }}
+                      aria-label={`Voir le ${formatDateLong(day)}${list.length ? `, ${list.length} rendez-vous` : ""}`}
+                    >
+                      <span className="md:hidden">{WEEKDAYS[(day.getDay() + 6) % 7]} </span>
+                      {day.getDate()}
+                    </button>
+                    <div className="space-y-1">
+                      {visible.map((item) => (
+                        <CalendarItem key={item.id} item={item} staff={staff} onOpen={onOpen} compact={mode === "month"} />
+                      ))}
+                      {list.length > visible.length && <p className="px-1 text-2xs text-ink-muted">+ {list.length - visible.length} autre(s)</p>}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// --- Page ------------------------------------------------------------------
 
 export function AppointmentsPage() {
   const user = useUser();
   const patientMode = isPatient(user.role);
-  const [view, setView] = useState<View>("upcoming");
+  const staff = !patientMode;
+  const { structures } = useStructures();
+  const [display, setDisplay] = useState<"list" | "calendar">("list");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [structure, setStructure] = useState("");
+  const [mine, setMine] = useState(false);
+  const [ordering, setOrdering] = useState<"date" | "-date" | "status" | "-created_at">("-date");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState<Appointment | null>(null);
+  const term = useDebounced(search.trim());
+
+  const filters = {
+    search: term || undefined,
+    status: status || undefined,
+    structure: structure || undefined,
+    handled_by: mine ? user.id : undefined,
+  };
   const query = useQuery(
-    () =>
-      api.appointments.list({
-        upcoming: view === "upcoming" ? "true" : undefined,
-        status: view !== "upcoming" && view !== "all" ? view : undefined,
-        page,
-        page_size: 25,
-      }),
-    [view, page],
-    { tags: TAGS },
+    () => api.appointments.list({ ...filters, from: from || undefined, to: to || undefined, ordering, page, page_size: 25 }),
+    [JSON.stringify(filters), from, to, ordering, page],
+    { tags: TAGS, enabled: display === "list" },
   );
-  const names = usePatients(patientMode ? [] : (query.data?.results.map((item) => item.patient) ?? []));
-  const items = [...(query.data?.results ?? [])].sort((a, b) => {
-    const order = new Date(a.scheduled_start ?? a.requested_start).getTime() - new Date(b.scheduled_start ?? b.requested_start).getTime();
-    return view === "upcoming" || view === "requested" ? order : -order;
-  });
-  const groups = new Map<string, Appointment[]>();
-  for (const item of items) {
-    const key = formatDateLong(item.scheduled_start ?? item.requested_start);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
+  const stats = useQuery(() => api.appointments.stats(), [], { tags: TAGS, enabled: staff });
+  usePolling(() => {
+    if (display === "list") query.reload();
+    if (staff) stats.reload();
+  }, REFRESH_MS);
+  const resetPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+  const activeFilters = [term, status, from, to, structure, mine ? "1" : ""].filter(Boolean).length;
 
   return (
     <div className="space-y-5">
@@ -268,51 +596,150 @@ export function AppointmentsPage() {
       {patientMode && !user.patient_id && (
         <Notice tone="info">Votre compte n'est pas encore relié à votre dossier : la structure verra votre demande sans accès à votre dossier.</Notice>
       )}
-      <Tabs
-        label="Filtrer les rendez-vous"
-        value={view}
-        onChange={(value) => {
-          setView(value);
-          setPage(1);
-        }}
-        tabs={[
-          { value: "upcoming", label: "À venir" },
-          { value: "requested", label: "Demandes" },
-          { value: "confirmed", label: "Confirmés" },
-          { value: "completed", label: "Honorés" },
-          { value: "all", label: "Tous" },
-        ]}
-      />
+      {staff && (
+        <StatGrid>
+          <StatCard label="Aujourd'hui" value={stats.data?.today ?? "—"} icon="calendarCheck" tone="brand" hint="Demandés ou confirmés" />
+          <StatCard label="En attente" value={stats.data?.requested ?? "—"} icon="clock" tone="info" hint="Demandes à traiter" />
+          <StatCard label="Confirmés à venir" value={stats.data?.confirmed_upcoming ?? "—"} icon="check" tone="sage" />
+          <StatCard label="Annulés" value={stats.data?.cancelled ?? "—"} icon="ban" tone="muted" hint="Depuis l'ouverture" />
+        </StatGrid>
+      )}
       <Card padded={false}>
-        {query.error ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <Tabs<"list" | "calendar">
+            label="Mode d'affichage"
+            value={display}
+            onChange={setDisplay}
+            tabs={[
+              { value: "list", label: "Liste", icon: "list" },
+              { value: "calendar", label: "Calendrier", icon: "calendar" },
+            ]}
+          />
+          {display === "list" && (
+            <div className="w-full sm:w-56">
+              <SelectField
+                label="Trier par"
+                value={ordering}
+                onChange={(event) => resetPage(setOrdering)(event.target.value as typeof ordering)}
+                options={[
+                  ["-date", "Date (plus récente d'abord)"],
+                  ["date", "Date (plus proche d'abord)"],
+                  ["status", "Statut"],
+                  ["-created_at", "Dernières créations"],
+                ]}
+              />
+            </div>
+          )}
+        </div>
+        <FilterBar active={activeFilters}>
+          <div className="ui-filters-grow">
+            <SearchInput
+              value={search}
+              onChange={resetPage(setSearch)}
+              label="Rechercher un rendez-vous"
+              placeholder={staff ? "N° de dossier, nom, motif ou référence RDV-…" : "Motif ou référence RDV-…"}
+            />
+          </div>
+          <SelectField label="Statut" value={status} onChange={(event) => resetPage(setStatus)(event.target.value)} placeholder="Tous" options={optionsOf(Object.fromEntries(Object.entries(APPOINTMENT_STATUS).map(([key, value]) => [key, value.label])))} />
+          {display === "list" && (
+            <>
+              <TextField label="Du" type="date" value={from} onChange={(event) => resetPage(setFrom)(event.target.value)} />
+              <TextField label="Au" type="date" value={to} min={from || undefined} onChange={(event) => resetPage(setTo)(event.target.value)} />
+            </>
+          )}
+          {patientMode && structures.length > 1 && (
+            <SelectField label="Structure" value={structure} onChange={(event) => resetPage(setStructure)(event.target.value)} placeholder="Toutes" options={structures.map((item) => [item.id, item.name])} />
+          )}
+          {staff && (
+            <SelectField
+              label="Professionnel"
+              value={mine ? "mine" : ""}
+              onChange={(event) => resetPage(setMine)(event.target.value === "mine")}
+              options={[
+                ["", "Tous"],
+                ["mine", "Mes rendez-vous"],
+              ]}
+            />
+          )}
+        </FilterBar>
+        {display === "calendar" ? (
+          <CalendarView staff={staff} filters={filters} onOpen={setSelected} />
+        ) : query.error ? (
           <ErrorState error={query.error} onRetry={query.reload} />
         ) : !query.data ? (
           <div className="p-5">
             <Skeleton lines={5} />
           </div>
-        ) : items.length === 0 ? (
-          <EmptyState icon="calendar" title="Aucun rendez-vous" />
+        ) : query.data.results.length === 0 ? (
+          <EmptyState icon="calendar" title={activeFilters ? "Aucun rendez-vous ne correspond aux filtres" : "Aucun rendez-vous"} />
         ) : (
           <>
-            {[...groups.entries()].map(([day, list]) => (
-              <section key={day}>
-                <h2 className="border-b border-line bg-surface-soft px-5 py-2 text-sm font-semibold capitalize text-ink-soft">{day}</h2>
-                <ul className="divide-y divide-line">
-                  {list.map((item) => (
-                    <AppointmentRow
-                      key={item.id}
-                      item={item}
-                      staff={!patientMode}
-                      patientName={(item.patient && fullName(names[item.patient] ?? undefined)) || "Patiente (compte non relié au dossier)"}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
+            <DataTable<Appointment>
+              caption="Rendez-vous"
+              rows={query.data.results}
+              rowKey={(item) => item.id}
+              onRowClick={setSelected}
+              rowLabel={(item) => `Ouvrir le rendez-vous ${item.reference}`}
+              columns={[
+                {
+                  key: "when",
+                  header: "Date et heure",
+                  primary: true,
+                  cell: (item) => (
+                    <span className="block">
+                      <span className="block font-medium whitespace-nowrap">{formatDateLong(slotOf(item))}</span>
+                      <span className="block text-sm text-ink-muted tabular">
+                        {formatTime(slotOf(item))}
+                        {item.status === "requested" && " · souhaité"}
+                      </span>
+                    </span>
+                  ),
+                },
+                { key: "ref", header: "Référence", hideBelow: "xl", cell: (item) => <span className="font-mono text-sm whitespace-nowrap">{item.reference}</span> },
+                ...(staff
+                  ? [
+                      {
+                        key: "record",
+                        header: "N° de dossier",
+                        isEmpty: (item: Appointment) => !item.patient_record_number,
+                        cell: (item: Appointment) =>
+                          item.patient_record_number ? <span className="font-mono text-sm whitespace-nowrap">{item.patient_record_number}</span> : <span className="text-ink-muted">—</span>,
+                      },
+                      {
+                        key: "patient",
+                        header: "Patiente",
+                        cell: (item: Appointment) => (
+                          <span>
+                            {item.patient_name ?? "—"}
+                            {!item.patient && <span className="block text-xs text-ink-muted">Compte non relié au dossier</span>}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+                { key: "structure", header: "Structure", hideBelow: staff ? "xl" : undefined, cell: (item) => item.structure_name },
+                {
+                  key: "pro",
+                  header: "Professionnel",
+                  hideBelow: "lg",
+                  isEmpty: (item) => !item.handled_by_name,
+                  cell: (item) => item.handled_by_name ?? <span className="text-ink-muted">Non attribué</span>,
+                },
+                {
+                  key: "reason",
+                  header: "Motif",
+                  hideBelow: "xl",
+                  isEmpty: (item) => !item.reason,
+                  cell: (item) => <span className="line-clamp-2 max-w-[24ch]">{item.reason || "—"}</span>,
+                },
+                { key: "status", header: "Statut", cell: (item) => <StatusBadge status={item.status} /> },
+              ]}
+            />
             <Pagination page={page} count={query.data.count} pageSize={25} hasNext={Boolean(query.data.next)} hasPrevious={Boolean(query.data.previous)} onChange={setPage} />
           </>
         )}
       </Card>
+      {selected && <AppointmentDetail appointment={selected} staff={staff} onClose={() => setSelected(null)} />}
       {creating && (patientMode ? <RequestModal onClose={() => setCreating(false)} /> : <ScheduleModal onClose={() => setCreating(false)} />)}
     </div>
   );

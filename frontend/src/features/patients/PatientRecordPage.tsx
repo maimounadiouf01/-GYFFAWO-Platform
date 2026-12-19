@@ -22,6 +22,7 @@ import {
   REFERRAL_DECISION_LABELS,
   REFERRAL_STATE,
   RHESUS_LABELS,
+  ROLE_LABELS,
   TELE_PRIORITY,
   TELE_STATUS,
 } from "../../lib/labels";
@@ -189,7 +190,12 @@ function IdentitySection({ patient, canWrite, onEdit }: { patient: Patient; canW
             empty: !patient.emergency_contact_name,
           },
           { label: "Espace patiente", value: patient.has_account ? "Compte relié au dossier" : "Aucun compte relié", empty: !patient.has_account },
-          { label: "Dossier créé le", value: formatDate(patient.created_at) },
+          { label: "Structure de suivi", value: `${patient.structure_name}${patient.structure_code ? ` (${patient.structure_code})` : ""}` },
+          {
+            label: "Dossier créé",
+            value: `le ${formatDate(patient.created_at)}${patient.created_by_name ? ` par ${patient.created_by_name}${patient.created_by_role ? ` (${ROLE_LABELS[patient.created_by_role]})` : ""}` : ""}`,
+          },
+          { label: "Dernière modification", value: formatDateTime(patient.updated_at) },
         ]}
       />
     </Card>
@@ -387,7 +393,20 @@ export function PatientRecordPage() {
     <div className="space-y-5">
       <PageHeader
         back={{ to: "/patientes", label: "Patientes" }}
-        eyebrow={data ? `Dossier n° ${data.record_number}` : "Dossier patiente"}
+        eyebrow={
+          data ? (
+            <span className="inline-flex flex-wrap items-center gap-x-2">
+              <span className="font-mono">Dossier n° {data.record_number}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <Icon name="hospital" size={13} />
+                {data.structure_name}
+              </span>
+            </span>
+          ) : (
+            "Dossier patiente"
+          )
+        }
         title={
           data ? (
             <span className="flex min-w-0 items-center gap-3">

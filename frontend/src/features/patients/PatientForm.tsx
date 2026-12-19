@@ -10,8 +10,8 @@ import { newId } from "../../lib/id";
 import { useOffline } from "../../offline/OfflineContext";
 import { rememberPatient } from "../shared/lookups";
 
+// N° de dossier absent : il est attribué par le serveur (CODE-PAT-000001), jamais saisi.
 const FIELDS = [
-  "record_number",
   "first_name",
   "last_name",
   "birth_date",
@@ -24,7 +24,6 @@ const FIELDS = [
 function readForm(form: HTMLFormElement) {
   const data = new FormData(form);
   return {
-    record_number: textOf(data.get("record_number")),
     first_name: textOf(data.get("first_name")),
     last_name: textOf(data.get("last_name")),
     birth_date: dateOrNull(data.get("birth_date")),
@@ -82,16 +81,20 @@ export function PatientFormModal({ patient, onClose }: { patient?: Patient; onCl
       onClose={onClose}
       size="lg"
       title={patient ? "Modifier la fiche d'identité" : "Nouvelle patiente"}
-      description={patient ? `Dossier n° ${patient.record_number}` : "Création du dossier dans votre structure."}
+      description={
+        patient
+          ? `Dossier n° ${patient.record_number}`
+          : "Création du dossier dans votre structure. Le numéro de dossier est attribué automatiquement à l'enregistrement."
+      }
     >
       <form onSubmit={submit} noValidate className="space-y-5">
         {!patient && !online && (
           <Notice tone="warning" title="Hors connexion">
-            La fiche sera enregistrée chiffrée sur l'appareil puis envoyée automatiquement (coffre hors ligne requis).
+            La fiche sera enregistrée chiffrée sur l'appareil puis envoyée automatiquement (coffre hors ligne requis). Le
+            numéro de dossier sera attribué par le serveur lors de la synchronisation.
           </Notice>
         )}
         <FormGrid>
-          <TextField label="N° de dossier" name="record_number" required defaultValue={patient?.record_number} error={errors.record_number} hint="Unique dans la structure." />
           <TextField label="Date de naissance" name="birth_date" type="date" max={todayISO()} defaultValue={patient?.birth_date ?? ""} error={errors.birth_date} optional />
           <TextField label="Prénom" name="first_name" required autoComplete="off" defaultValue={patient?.first_name} error={errors.first_name} />
           <TextField label="Nom" name="last_name" required autoComplete="off" defaultValue={patient?.last_name} error={errors.last_name} />

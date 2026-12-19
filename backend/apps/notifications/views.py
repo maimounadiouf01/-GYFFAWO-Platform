@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
@@ -9,6 +10,8 @@ from .models import Notification
 
 class NotificationSerializer(serializers.ModelSerializer):
     is_read = serializers.SerializerMethodField()
+    actor_name = serializers.SerializerMethodField()
+    structure_name = serializers.CharField(source="structure.name", read_only=True, default=None)
 
     class Meta:
         model = Notification
@@ -22,23 +25,47 @@ class NotificationSerializer(serializers.ModelSerializer):
             "created_at",
             "read_at",
             "is_read",
+            "actor_name",
+            "actor_role",
+            "structure_name",
+            "record_number",
+            "status",
         )
         read_only_fields = fields
 
     def get_is_read(self, obj) -> bool:
         return obj.read_at is not None
 
+    def get_actor_name(self, obj) -> str | None:
+        if obj.actor is None:
+            return None
+        return f"{obj.actor.first_name} {obj.actor.last_name}".strip() or None
+
 
 class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """Notifications du compte connecté (tous profils). `?unread=true` pour les non lues."""
+    """Notifications du compte connecté (tous profils).
+
+    Filtres : `unread=true` (non lues), `read=true` (lues), `kind` (type, plusieurs
+    valeurs séparées par des virgules), `from` / `to` (AAAA-MM-JJ)."""
 
     queryset = Notification.objects.none()  # schéma OpenAPI
     serializer_class = NotificationSerializer
 
     def get_queryset(self):
-        qs = Notification.objects.filter(recipient=self.request.user)
-        if self.request.query_params.get("unread") == "true":
+        p = self.request.query_params
+        qs = Notification.objects.filter(recipient=self.request.user).select_related(
+            "actor", "structure"
+        )
+        if p.get("unread") == "true":
             qs = qs.filter(read_at__isnull=True)
+        elif p.get("read") == "true":
+            qs = qs.filter(read_at__isnull=False)
+        if p.get("kind"):
+            qs = qs.filter(kind__in=[k for k in p["kind"].split(",") if k])
+        if p.get("from") and parse_date(p["from"]):
+            qs = qs.filter(created_at__date__gte=parse_date(p["from"]))
+        if p.get("to") and parse_date(p["to"]):
+            qs = qs.filter(created_at__date__lte=parse_date(p["to"]))
         return qs
 
     @extend_schema(

@@ -20,6 +20,7 @@ import { AlertsInbox, SelfReportsInbox } from "../features/care/Inboxes";
 import { AdminHome, ClinicianHome, SpecialistHome, SuperAdminHome } from "../features/dashboard/Homes";
 import { StatsPage } from "../features/dashboard/StatsPage";
 import { NotificationsPage } from "../features/notifications/NotificationsPage";
+import { MessagingPage } from "../features/messaging/MessagingPage";
 import { OfflinePage } from "../features/offline/OfflinePage";
 import { PatientRecordPage } from "../features/patients/PatientRecordPage";
 import { PatientsPage } from "../features/patients/PatientsPage";
@@ -94,6 +95,8 @@ function ProtectedRoutes() {
         <Route path="/structures" element={guard(ADMINS, <StructuresPage />)} />
         <Route path="/audit" element={guard(ADMINS, <AuditPage />)} />
         <Route path="/urgence" element={guard(["super_admin"], <EmergencyPage />)} />
+        <Route path="/messagerie" element={<MessagingPage />} />
+        <Route path="/messagerie/:conversationId" element={<MessagingPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/profil" element={<ProfilePage />} />
         <Route path="/connexion" element={<Navigate to="/" replace />} />

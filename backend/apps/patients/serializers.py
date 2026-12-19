@@ -9,6 +9,10 @@ class PatientSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(required=False)
     structure_id = serializers.UUIDField(read_only=True)
     has_account = serializers.SerializerMethodField()
+    structure_name = serializers.CharField(source="structure.name", read_only=True)
+    structure_code = serializers.CharField(source="structure.code", read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    created_by_role = serializers.CharField(source="created_by.role", read_only=True, default=None)
 
     class Meta:
         model = Patient
@@ -24,14 +28,23 @@ class PatientSerializer(serializers.ModelSerializer):
             "emergency_contact_name",
             "emergency_contact_phone",
             "has_account",
+            "structure_name",
+            "structure_code",
+            "created_by_name",
+            "created_by_role",
             "version",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("structure_id", "version", "created_at", "updated_at")
+        # N° de dossier : attribué par le serveur (CODE-PAT-000001), jamais modifiable.
+        read_only_fields = ("structure_id", "record_number", "version", "created_at", "updated_at")
 
     def get_has_account(self, obj) -> bool:
         return obj.user_id is not None
+
+    def get_created_by_name(self, obj) -> str | None:
+        user = obj.created_by
+        return f"{user.first_name} {user.last_name}".strip() if user else None
 
     def validate_id(self, value):
         if self.instance is not None and value != self.instance.pk:

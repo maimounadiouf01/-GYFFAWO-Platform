@@ -73,6 +73,9 @@ export type StructureKind = "poste_sante" | "centre_sante" | "hopital";
 export interface Structure {
   id: UUID;
   name: string;
+  /** Code de structure (préfixe des n° de dossier) ; figé dès le premier dossier numéroté. */
+  code: string;
+  code_locked: boolean;
   kind: StructureKind;
   region: string;
   district: string;
@@ -95,6 +98,10 @@ export interface Patient {
   emergency_contact_name: string;
   emergency_contact_phone: string;
   has_account: boolean;
+  structure_name: string;
+  structure_code: string;
+  created_by_name: string | null;
+  created_by_role: Role | null;
   version: number;
   created_at: ISODateTime;
   updated_at: ISODateTime;
@@ -330,6 +337,18 @@ export interface SelfReport {
   created_at: ISODateTime;
 }
 
+/** Vue soignant d'une déclaration (`GET care/self-reports/`). */
+export interface StaffSelfReport extends SelfReport {
+  reference: string;
+  status: "pending" | "reviewed";
+  patient_record_number: string;
+  patient_name: string;
+  structure_name: string;
+  submitted_by_name: string | null;
+  submitted_by_role: Role;
+  reviewed_by_name: string | null;
+}
+
 /** `GET patients/{id}/record/` (care.selectors.record_overview). */
 export interface RecordOverview {
   patient: {
@@ -502,10 +521,18 @@ export type AppointmentStatus =
 
 export interface Appointment {
   id: UUID;
+  /** Référence courte dérivée de l'identifiant (RDV-XXXXXXXX). */
+  reference: string;
   structure: UUID;
   structure_name: string;
   patient: UUID | null;
+  patient_record_number: string | null;
+  patient_name: string | null;
   patient_account: UUID | null;
+  requested_by_name: string | null;
+  requested_by_role: Role;
+  handled_by: UUID | null;
+  handled_by_name: string | null;
   requested_start: ISODateTime;
   scheduled_start: ISODateTime | null;
   reason: string;
@@ -526,6 +553,57 @@ export interface Notification {
   created_at: ISODateTime;
   read_at: ISODateTime | null;
   is_read: boolean;
+  actor_name: string | null;
+  actor_role: Role | "";
+  structure_name: string | null;
+  record_number: string;
+  status: string;
+}
+
+export interface AppointmentStats {
+  today: number;
+  requested: number;
+  confirmed_upcoming: number;
+  cancelled: number;
+}
+
+export interface AppointmentHistoryEntry {
+  occurred_at: ISODateTime;
+  action: string;
+  from_status: string | null;
+  to_status: string | null;
+  actor_name: string | null;
+  actor_role: Role | "";
+}
+
+// --- Messagerie ----------------------------------------------------------
+
+export interface MessagingContact {
+  id: UUID;
+  name: string;
+  role: Role;
+  structure_name: string | null;
+}
+
+export interface Conversation {
+  id: UUID;
+  interlocutor: MessagingContact;
+  last_message: string | null;
+  last_message_is_mine: boolean;
+  last_message_at: ISODateTime | null;
+  unread_count: number;
+  created_at: ISODateTime;
+}
+
+export interface DirectMessage {
+  id: UUID;
+  conversation: UUID;
+  sender: UUID;
+  body: string;
+  created_at: ISODateTime;
+  is_mine: boolean;
+  /** Message envoyé : l'interlocuteur a ouvert la conversation depuis. */
+  read_by_recipient: boolean;
 }
 
 // --- Espace patiente -----------------------------------------------------
@@ -585,7 +663,11 @@ export interface AuditLog {
   occurred_at: ISODateTime;
   actor_id: UUID | null;
   actor_email: string | null;
+  actor_name: string | null;
   actor_role: string;
+  structure_id: UUID | null;
+  structure_name: string | null;
+  structure_code: string | null;
   action: string;
   resource_type: string;
   resource_id: string;

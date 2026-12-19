@@ -21,7 +21,7 @@ S = R.Status
 ENTITY = "teleexpertise_request"
 
 
-def _notify(users, title, request_obj, body=""):
+def _notify(users, title, request_obj, body="", actor=None):
     notifications.notify(
         users,
         kind=notifications.Kind.TELEEXPERTISE,
@@ -29,6 +29,10 @@ def _notify(users, title, request_obj, body=""):
         body=body,
         resource_type=ENTITY,
         resource_id=request_obj.pk,
+        actor=actor,
+        patient=request_obj.patient,
+        structure_id=request_obj.requester_structure_id,
+        status=request_obj.status,
     )
 
 
@@ -112,7 +116,12 @@ def submit(obj: R, *, user, version: int, http_request=None) -> R:
     recipients = (
         [obj.specialist] if obj.specialist_id else notifications.users_with_roles(SPECIALISTS)
     )
-    _notify(recipients, f"Nouvelle demande d'avis ({obj.get_priority_display().lower()})", obj)
+    _notify(
+        recipients,
+        f"Nouvelle demande d'avis ({obj.get_priority_display().lower()})",
+        obj,
+        actor=user,
+    )
     return obj
 
 
@@ -134,7 +143,7 @@ def accept(obj: R, *, user, http_request=None) -> R:
             action="accept",
             request=http_request,
         )
-    _notify([obj.requester], "Votre demande d'avis a été prise en charge", obj)
+    _notify([obj.requester], "Votre demande d'avis a été prise en charge", obj, actor=user)
     return obj
 
 
@@ -172,7 +181,7 @@ def add_message(obj: R, *, user, kind: str, body: str, document=None, http_reque
             )  # fmt: skip
     _audit("message", user, obj, http_request, kind=kind)
     other = obj.requester if specialist else obj.specialist
-    _notify([other], "Nouveau message sur une demande d'avis", obj)
+    _notify([other], "Nouveau message sur une demande d'avis", obj, actor=user)
     return message
 
 
@@ -196,7 +205,7 @@ def give_opinion(obj: R, *, user, http_request=None, **data) -> SpecialistOpinio
             request=http_request,
         )
         opinion = SpecialistOpinion.objects.create(request=obj, specialist=user, **data)
-    _notify([obj.requester], "Avis spécialisé disponible", obj)
+    _notify([obj.requester], "Avis spécialisé disponible", obj, actor=user)
     return opinion
 
 
@@ -218,7 +227,7 @@ def close(obj: R, *, user, final_decision: str, http_request=None) -> R:
         request=http_request,
     )
     if obj.specialist_id:
-        _notify([obj.specialist], "Demande d'avis clôturée", obj)
+        _notify([obj.specialist], "Demande d'avis clôturée", obj, actor=user)
     return obj
 
 

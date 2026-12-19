@@ -353,3 +353,118 @@ Intervention frontend uniquement : aucune route, aucun contrat d'API et aucune l
 - **Tableaux de bord** : 4 indicateurs au plus par profil, panneau « À traiter » (soignant), indicateurs de fonctionnement (super-admin : disponibilité API/base, accès refusés 7 j, délai moyen d'avis, alertes ouvertes). Les statistiques détaillées sont déplacées vers la nouvelle page `/statistiques` (soignants de terrain et administrateurs, mêmes droits que `/dashboard/stats/`). L'activité récente écarte les lectures du journal d'audit (elles restent dans le journal complet).
 - **Dossier patiente** : navigation par sections groupées (latérale dès 1280 px, liste native groupée en dessous), nouvelle section « Informations personnelles », bandeau d'informations clés (âge, grossesse, groupe sanguin, alertes).
 - **Contrôle** : audit automatisé (Chrome piloté) de chaque page de chaque profil à 1440, 1280, 1024, 768, 390 et 360 px : aucun débordement horizontal, aucun tableau qui défile, sidebar sans barre visible et menu entièrement accessible. `tsc` 0 erreur, Vitest 26/26, build OK.
+
+## 12. Finalisation : identité visuelle, dossiers, rendez-vous, déclarations, messagerie, multi-structures (décembre 2026)
+
+### 12.1 Décisions validées
+
+| Sujet | Décision |
+|---|---|
+| N° de dossier existants | **Conservés tels quels.** Seuls les nouveaux dossiers reçoivent un numéro `CODE-PAT-000001`. |
+| Code de structure | Proposé automatiquement à partir du nom (ex. « CS Test Alpha » → `CTA001`), modifiable par le super-administrateur **jusqu'au premier dossier numéroté**, puis figé. |
+| Messagerie : qui écrit à qui | Personnel d'une même structure (sage-femme, infirmier·ère, administrateur) ; soignants de terrain ↔ gynécologues ; gynécologues entre eux ; patiente reliée ↔ sages-femmes et infirmier·ères de la structure de son dossier ; super-administrateur ↔ administrateurs. Toute autre paire est refusée par le serveur. |
+| Temps réel | **Actualisation automatique** côté frontend (conversation ouverte : 10 s ; liste, compteurs et notifications : 30 s ; listes métier : 60 s), uniquement onglet visible. Aucun WebSocket, aucune modification d'infrastructure. |
+
+### 12.2 Backend — modifications (toutes couvertes par des tests)
+
+**Numérotation des dossiers (`structures`, `patients`)**
+- `Structure.code` (unique, 3 à 10 caractères `A-Z0-9`) et `Structure.patient_sequence` (compteur, non éditable). Champ `code_locked` exposé en lecture.
+- `allocate_record_number()` : verrou `SELECT … FOR UPDATE` sur la structure, incrément, saut des numéros déjà pris par un ancien dossier, dans une transaction. Appelé par `Patient.save()` à la création (API en ligne **et** synchronisation hors ligne).
+- `record_number` devient **lecture seule** dans l'API : un numéro envoyé par le client est ignoré. Contrainte d'unicité `(structure, record_number)` conservée.
+- Transfert : le numéro est permanent ; son préfixe garde la trace de la structure d'origine.
+- Migration `structures/0002_structure_code` : ajoute les champs, attribue un code à chaque structure existante, puis rend `code` unique. Aucun dossier existant n'est modifié.
+
+**Journal d'audit (`audit`)**
+- Nouveau champ `AuditLog.structure` : structure du dossier concerné (via `patient_id` ou la ressource `patient`), sinon structure de l'acteur. Résolu à l'écriture dans `audit.services.record`.
+- Migration `audit/0003_auditlog_structure` : ajoute la colonne puis la renseigne pour l'historique. Le trigger d'ajout seul est désactivé **uniquement le temps de remplir cette colonne nouvelle et vide**, puis réactivé dans la même transaction. Aucune autre colonne n'est touchée et aucune ligne n'est supprimée. Le trigger a été vérifié actif après migration.
+- Cloisonnement côté serveur : un administrateur voit les évènements rattachés à sa structure (y compris les accès externes à ses dossiers, ex. téléexpertise) et les actions de ses comptes, jamais ceux d'une autre structure. Le filtre `structure` est ignoré pour lui. Le super-administrateur voit tout et peut filtrer par structure.
+- Nouveaux filtres : `structure`, `actor_role`, `search`. Nouveau détail `GET /audit/logs/{id}/`, lui-même journalisé (`audit.read`).
+- Les transitions d'état (`records.transition`) consignent désormais `from` / `to` (valeurs codées, sans contenu médical).
+
+**Notifications (`notifications`)**
+- Contexte figé à la création : `actor`, `actor_role`, `structure`, `record_number` (identifiant pseudonyme, jamais le nom), `status`. Nouveaux types `message` et `declaration`.
+- `notify()` accepte `actor`, `patient`, `structure_id`, `status` et exclut automatiquement l'auteur. Tous les appels existants ont été complétés : alertes, rendez-vous, références, accès d'urgence, déclarations, téléexpertise.
+- Filtres : `kind` (liste), `read`, `unread`, `from`, `to`. Migration `notifications/0002_notification_context`.
+- La déclaration d'une patiente produit une notification de type `declaration` (auparavant `record`). Le test correspondant a été mis à jour.
+
+**Messagerie (nouvelle application `messaging`)**
+- Modèles `Conversation` (une seule par paire, clé déterministe), `Participant` (`last_read_at`), `Message` (non modifiable et non supprimable par l'API).
+- Routes sous `/api/v1/messaging/conversations/` : liste (avec recherche), ouverture ou reprise d'une conversation (`POST {user}`), détail, `messages/` (GET avec `after` / `before`, POST pour envoyer), `read/`, `contacts/`, `unread-count/`.
+- Règle de relation vérifiée à l'ouverture **et** à chaque envoi. Un non-participant reçoit une 404.
+- Le contenu n'est jamais recopié dans la notification ni dans l'audit (`message.send` ne trace que les identifiants).
+- Lire une conversation marque lues ses notifications « nouveau message ».
+- Pièces jointes : **non prises en charge** dans cette version ; aucun bouton n'est affiché.
+
+**Rendez-vous (`appointments`)**
+- Champs ajoutés : `reference` (`RDV-` + 8 caractères dérivés de l'identifiant, sans stockage), `patient_record_number`, `patient_name`, `handled_by` / `handled_by_name`, `requested_by_name` / `requested_by_role`.
+- Filtres : `status` (liste), `from` / `to` (créneau retenu, sinon souhaité), `structure`, `handled_by`, `patient`, `search` (n° de dossier, nom, motif, référence). Tri `ordering` côté serveur.
+- `GET /appointments/stats/` : aujourd'hui, en attente, confirmés à venir, annulés, dans le périmètre du compte.
+- `GET /appointments/{id}/history/` : historique des statuts reconstitué depuis le journal d'audit (ajout seul).
+- Annulation : `reason` **obligatoire pour la structure**, facultatif pour la patiente, conservé dans `response_note`.
+
+**Déclarations (`care/self-reports`)**
+- Catégories inchangées (symptôme, mesure, question, information) : aucune nouvelle catégorie métier.
+- Vue soignant enrichie : référence `DEC-…`, statut lisible (`pending` / `reviewed`), n° de dossier, patiente, structure d'origine, auteur, personne ayant pris en compte.
+- Filtres `reviewed`, `category`, `from` / `to`, `search`. La liste et le détail sont désormais journalisés. La prise en compte est journalisée (`from` / `to`) et notifie la patiente.
+
+**Dossier patiente** : `structure_name`, `structure_code`, `created_by_name`, `created_by_role` exposés en lecture.
+
+**OpenAPI** : `docs/api/openapi.yaml` régénéré ; `spectacular --validate --fail-on-warn` se termine avec le code 0, sans avertissement.
+
+### 12.3 Frontend — modifications
+
+- **Identité visuelle** : jetons du thème remplacés dans `src/styles/index.css`. Prune / aubergine pour `brand`, vieux rose très clair pour `accent`, nouveau vert sauge `sage` (ton `sage` ajouté aux badges, indicateurs et graphiques), fonds blanc cassé, texte anthracite. Les couleurs d'état restent distinctes. Tous les composants héritent des jetons, il n'existe aucune couleur codée en dur hors du thème. `theme-color` mis à jour.
+- **Icônes** : le jeu SVG maison est conservé (trait homogène, sans dépendance) et complété (`messages`, `droplet`, `medical`, `hospital`, `calendarCheck`, `fileText`, `checkCheck`). Aucun emoji.
+- **Messagerie** (`/messagerie`, `/messagerie/:id`, entrée de menu pour tous les profils, compteur de non-lus) :
+  - liste des conversations (recherche, interlocuteur, rôle, structure, dernier message, date, non-lus) ;
+  - fil de discussion (regroupement par jour, envoyé / lu, messages précédents) ;
+  - zone de saisie (Entrée pour envoyer) ;
+  - fenêtre « Nouvelle conversation » limitée aux contacts autorisés par le serveur ;
+  - en mobile, la liste ou le fil s'affiche en plein écran.
+- **Rendez-vous** :
+  - indicateurs (aujourd'hui, en attente, confirmés à venir, annulés) ;
+  - tableau (date et heure, référence, n° de dossier, patiente, structure, professionnel, motif, statut) ;
+  - recherche, filtres (statut, période, « mes rendez-vous », structure pour la patiente) et tri serveur ;
+  - fiche détaillée avec historique des statuts et actions selon le rôle ; annulation avec motif ;
+  - vue **calendrier jour / semaine / mois**.
+- **Déclarations** : tableau filtrable (référence, n° de dossier, type, structure d'origine, auteur, date, statut), fiche détaillée avec historique de traitement, prise en compte. Côté patiente, la page est renommée « Mes déclarations » et la messagerie est accessible depuis l'accueil.
+- **Notifications** :
+  - auteur, rôle, structure, n° de dossier, type et statut affichés ;
+  - filtres par type et période, onglets « Non lues », « Lues », « Historique complet » ;
+  - ouverture directe de l'élément concerné (`src/lib/notifications.ts`), y compris depuis le menu de la barre supérieure.
+- **Journal d'audit** :
+  - recherche, catégories d'action (préfixes réellement écrits par le backend), rôle et période ;
+  - filtre établissement pour le super-administrateur ;
+  - colonne établissement ;
+  - fiche détaillée avec raccourci « Actions de cet utilisateur ».
+- **Dossier patiente** : en-tête avec n° de dossier et structure de suivi ; identité avec structure (code), auteur et date de création, dernière modification.
+- **Formulaire patiente** : la saisie du n° de dossier est supprimée (numéro attribué par le serveur). Hors ligne, le numéro est attribué à la synchronisation.
+- **Structures** : colonne et champ « Code », verrouillés une fois des dossiers numérotés.
+- Hook `usePolling` : actualisation périodique suspendue quand l'onglet est masqué.
+
+### 12.4 Ce qui n'existe pas (non simulé)
+
+- Pas de temps réel serveur (WebSocket / SSE) : actualisation périodique documentée ci-dessus.
+- Pas de pièces jointes dans la messagerie.
+- Pas de photo de patiente ni de « professionnel référent » dans le modèle : l'en-tête affiche l'auteur du dossier, sans inventer de champ.
+- Pas de statut de dossier au-delà de ceux du modèle.
+
+### 12.5 Mise en production (à faire par l'équipe, rien n'a été exécuté en production)
+
+1. Sauvegarder la base Neon (branche ou instantané) **avant** toute migration.
+2. Déployer le backend, puis exécuter `python manage.py migrate`. Migrations concernées : `structures.0002`, `audit.0003`, `notifications.0002`, `messaging.0001`.
+3. Vérifier les codes attribués aux structures (page Structures, super-administrateur) et les corriger si besoin **avant** de créer le premier nouveau dossier.
+4. Déployer le frontend.
+5. Le rôle de base de données utilisé pour la migration doit pouvoir exécuter `ALTER TABLE … DISABLE/ENABLE TRIGGER` sur `audit_auditlog` (propriétaire de la table).
+
+### 12.6 Résultats des tests (exécutés localement le 19/12/2026, environnement Docker de test)
+
+- Backend : `pytest` → **180 réussis, 0 échec**. Nouveaux fichiers de test :
+  - `test_record_numbers.py` : numérotation dans deux structures, concurrence sur 8 fils sans doublon, anciens numéros conservés, verrouillage du code ;
+  - `test_audit_isolation.py` : isolation entre les structures A et B, vue globale du super-administrateur, détail, recherche ;
+  - `test_messaging.py` : règles de relation, non-participants, non-lus, notification sans contenu ;
+  - `test_appointments_list.py` ;
+  - `test_declarations.py`.
+- `ruff check` / `ruff format` : OK. `makemigrations --check` : aucune migration manquante. OpenAPI validé sans avertissement.
+- Frontend : `tsc --noEmit` 0 erreur, Vitest 26/26, `vite build` OK (avertissement préexistant sur la taille du bundle).
+- Audit visuel automatisé (1440, 1280, 1024, 768, 390 et 360 px, 5 profils, pages messagerie comprises) : aucun débordement horizontal.
