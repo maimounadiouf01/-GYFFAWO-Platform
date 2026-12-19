@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -5,7 +6,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsClinician
-from apps.accounts.roles import FIELD_CLINICIANS
+from apps.accounts.roles import FIELD_CLINICIANS, SPECIALISTS
 from apps.audit import services as audit
 from apps.audit.mixins import AuditDeniedMixin
 from apps.core import records
@@ -127,6 +128,20 @@ class TeleexpertiseRequestViewSet(
         obj = self.get_object()
         self._requester_only(obj)
         return Response(self._serialize(services.regenerate_summary(obj, user=request.user)))
+
+    @extend_schema(request=None, responses={200: s.SpecialistSerializer(many=True)})
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def specialists(self, request):
+        """Spécialistes actifs pouvant être sollicités nommément (demandeurs uniquement).
+        Identité professionnelle minimale : ni e-mail, ni téléphone."""
+        if request.user.role not in FIELD_CLINICIANS:
+            self.permission_denied(request, "Réservé aux soignants demandeurs.")
+        qs = (
+            get_user_model()
+            .objects.filter(role__in=SPECIALISTS, is_active=True)
+            .order_by("last_name", "first_name")
+        )
+        return Response(s.SpecialistSerializer(qs, many=True).data)
 
     @extend_schema(request=s.AttachSerializer, responses={200: s.TeleexpertiseRequestSerializer})
     @action(detail=True, methods=["post"])

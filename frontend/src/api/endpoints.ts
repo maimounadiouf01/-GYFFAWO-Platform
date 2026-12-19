@@ -8,6 +8,7 @@
 import { downloadFile, http, type Query } from "./client";
 import type {
   Antecedent,
+  Specialist,
   Appointment,
   AuditLog,
   CareInstruction,
@@ -232,6 +233,8 @@ export const api = {
     list: (query: { scope?: "pool" | "mine"; status?: string; patient?: UUID; page?: number }) =>
       http.get<Page<TeleListItem>>("/teleexpertise/requests/", query),
     get: (requestId: UUID) => http.get<TeleListItem>(`/teleexpertise/requests/${id(requestId)}/`),
+    /** Spécialistes sollicitables nommément (soignants demandeurs uniquement). */
+    specialists: () => http.get<Specialist[]>("/teleexpertise/requests/specialists/"),
     create: (body: {
       id: UUID;
       patient: UUID;
@@ -315,7 +318,7 @@ export const api = {
   },
 
   users: {
-    list: (query: { search?: string; role?: Role | ""; structure?: UUID; is_active?: "true" | "false" | ""; page?: number }) =>
+    list: (query: { search?: string; role?: Role | ""; structure?: UUID; is_active?: "true" | "false" | ""; page?: number; page_size?: number }) =>
       http.get<Page<ManagedUser>>("/users/", query),
     create: (body: {
       email: string;

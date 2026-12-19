@@ -2,15 +2,15 @@
  * Nouvelle demande (brouillon) : `POST /teleexpertise/requests/`.
  * Le backend génère le résumé clinique depuis le dossier ; il est relu et complété
  * (notes) sur la page de la demande avant soumission.
- * Choix nominatif du spécialiste : aucune route ne permet aux soignants de lister les
- * gynécologues ; la demande part donc dans la file commune (comportement prévu par le backend).
+ * Spécialiste : choix nominatif (`GET /teleexpertise/requests/specialists/`) ou file commune
+ * (aucun spécialiste désigné : tous les gynécologues du réseau sont notifiés).
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
-import { invalidate, useAction } from "../../api/hooks";
+import { invalidate, useAction, useQuery } from "../../api/hooks";
 import type { Patient, TelePriority, TeleMode } from "../../api/types";
-import { Button, Card, FormActions, FormError, FormGrid, Notice, PageHeader, SelectField, TextArea, TextField } from "../../components/ui";
+import { Button, Card, FormActions, FormError, FormGrid, PageHeader, SelectField, TextArea, TextField } from "../../components/ui";
 import { newId } from "../../lib/id";
 import { TELE_MODE_LABELS, TELE_PRIORITY, optionsOf } from "../../lib/labels";
 import { rememberPatient } from "../shared/lookups";
@@ -21,6 +21,8 @@ export function TeleNewPage() {
   const [params] = useSearchParams();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [id] = useState(newId);
+  const [specialist, setSpecialist] = useState("");
+  const specialists = useQuery(() => api.tele.specialists(), []);
 
   useEffect(() => {
     const preset = params.get("patiente");
@@ -35,7 +37,8 @@ export function TeleNewPage() {
   }, [params]);
 
   const action = useAction(
-    (body: { mode: TeleMode; priority: TelePriority; reason: string; question: string }) => api.tele.create({ id, patient: patient?.id ?? "", ...body }),
+    (body: { mode: TeleMode; priority: TelePriority; reason: string; question: string }) =>
+      api.tele.create({ id, patient: patient?.id ?? "", specialist: specialist || null, ...body }),
     {
       onSuccess: (created) => {
         invalidate("tele", `record:${created.patient}`);
@@ -69,9 +72,21 @@ export function TeleNewPage() {
             <TextField label="Motif" name="reason" required maxLength={300} className="sm:col-span-2" error={action.fieldErrors.reason} />
             <TextArea label="Question posée au spécialiste" name="question" required rows={4} className="sm:col-span-2" error={action.fieldErrors.question} />
           </FormGrid>
-          <Notice tone="info">
-            La demande sera proposée à tous les gynécologues du réseau (file commune).
-          </Notice>
+          <SelectField
+            label="Spécialiste sollicité"
+            value={specialist}
+            onChange={(event) => setSpecialist(event.target.value)}
+            placeholder="File commune (tous les gynécologues du réseau)"
+            options={(specialists.data ?? []).map((item) => [item.id, `Dr ${item.first_name} ${item.last_name}`] as [string, string])}
+            error={action.fieldErrors.specialist}
+            hint={
+              specialists.error
+                ? "Liste des spécialistes indisponible : la demande sera proposée en file commune."
+                : specialist
+                  ? "Seul ce spécialiste est notifié et peut prendre en charge la demande."
+                  : "Tous les gynécologues du réseau sont notifiés ; le premier disponible la prend en charge."
+            }
+          />
           <FormError message={action.error} />
           <FormActions>
             <Button onClick={() => navigate(-1)}>Annuler</Button>

@@ -31,6 +31,11 @@ def parse_version(value) -> int:
 def snapshot(instance) -> dict:
     data = model_to_dict(instance)
     data.pop("file", None)  # pas de contenu binaire dans l'historique
+    # model_to_dict renvoie les relations plusieurs-à-plusieurs sous forme d'instances
+    # (ex. pièces jointes d'une téléexpertise), non sérialisables en JSON : on garde les ids.
+    for key, value in data.items():
+        if isinstance(value, (list, tuple)):
+            data[key] = [getattr(item, "pk", item) for item in value]
     return data
 
 

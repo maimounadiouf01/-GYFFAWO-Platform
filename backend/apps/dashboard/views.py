@@ -34,7 +34,11 @@ def _parse_date(value, default: date) -> date:
 
 
 def _counts(qs, field) -> dict:
-    return {row[field]: row["n"] for row in qs.values(field).annotate(n=Count("pk")).order_by()}
+    # Clés converties en texte : une clé UUID (ex. structure) n'est pas sérialisable en JSON.
+    return {
+        str(row[field]) if row[field] is not None else "": row["n"]
+        for row in qs.values(field).annotate(n=Count("pk")).order_by()
+    }
 
 
 class StatsView(APIView):

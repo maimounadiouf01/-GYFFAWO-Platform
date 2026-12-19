@@ -250,7 +250,8 @@
   .ui-pagination { @apply mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[13px] text-ink-muted; }
 
   /* ---------- Onglets ---------- */
-  .ui-tabs { @apply flex gap-1 overflow-x-auto rounded-[12px] border border-line bg-surface p-1; scrollbar-width: none; }
+  /* Passage à la ligne plutôt que défilement masqué : chaque onglet reste visible (le dossier en compte 13). */
+  .ui-tabs { @apply flex flex-wrap gap-1 rounded-[12px] border border-line bg-surface p-1; }
   .ui-tab { @apply inline-flex items-center gap-2 rounded-[9px] px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-ink-muted transition; }
   .ui-tab:hover { @apply bg-canvas text-ink; }
   .ui-tab-active, .ui-tab-active:hover { @apply bg-brand-600 text-white; }

@@ -437,6 +437,13 @@ export interface TeleRequest {
   updated_at: ISODateTime;
 }
 
+/** SpecialistSerializer : identité professionnelle minimale (sans coordonnées). */
+export interface Specialist {
+  id: UUID;
+  first_name: string;
+  last_name: string;
+}
+
 /** PoolItemSerializer : vue réduite d'une demande en file commune. */
 export interface TelePoolItem {
   id: UUID;

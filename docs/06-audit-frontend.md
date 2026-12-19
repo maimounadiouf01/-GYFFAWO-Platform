@@ -1,0 +1,344 @@
+# 06 — Audit, refonte et intégration du frontend GYFFAWO
+
+Branche : `frontend-audit-redesign`, à partir de `34a9c18`, « feat(frontend): integrate GYFFAWO UI UX V5.1 ».
+Le backend est la source de vérité. **Aucune route ni aucun comportement du backend n'a été modifié.**
+
+## 1. Synthèse
+
+| Avant (V5.1) | Après |
+|---|---|
+| 1 fichier `main.tsx` de 3 128 lignes minifiées, plus 5 modules monolithiques | Architecture par couches : `api/`, `auth/`, `offline/`, `components/`, `lib/`, `app/`, `features/<espace>/` |
+| Routes de l'interface non protégées par rôle | Garde `RequireRole` sur chaque route ; page « Accès non autorisé ». Le backend reste seul juge. |
+| « Coffre » hors ligne réduit à une saisie de PIN, sans stockage | Coffre IndexedDB chiffré AES-GCM (clé PBKDF2), file de synchronisation `/sync/push/`, lecture de secours chiffrée |
+| Recherches et filtres côté client sur la première page | Recherche serveur (`?search=`), filtres serveur, pagination partout |
+| Écritures manquantes : profil médical, antécédents, consignes, PATCH patiente, partage patiente, consentements, annulation, historique | Toutes branchées sur les routes réelles |
+| Google Fonts (fuite d'IP, échec hors ligne) | Polices système, aucune ressource externe |
+| Aucun test frontend | 2 suites Vitest (chiffrement, file de synchronisation, dates, erreurs API, matrice des rôles) et un parcours d'intégration API rôle par rôle |
+
+Pile inchangée : React 19, react-router-dom 7 (HashRouter), Vite 8, Tailwind 4, TypeScript 7.
+Ajout unique : `vitest`, en dépendance de développement. Aucune nouvelle dépendance d'exécution.
+
+## 2. Problèmes relevés dans le frontend V5.1 (avec gravité)
+
+### Critique
+| # | Problème | Correction |
+|---|---|---|
+| C1 | **Accès d'urgence impossible.** La page Urgence cherchait la patiente dans `GET /patients/`. Pour un super-admin, cette liste ne contient que les dossiers déjà ouverts : aucun premier accès n'était possible. | Ouverture par l'identifiant (UUID) du dossier, validé côté client. La justification d'au moins 30 caractères et la durée de 60 min au maximum sont contrôlées avant envoi, avec une confirmation explicite que l'accès est tracé. |
+| C2 | Aucun écran ne permettait au super-admin de **lire le dossier** pendant un accès accordé. | Lien « Consulter le dossier » depuis l'accès actif. Le dossier s'ouvre en lecture seule, avec un bandeau rappelant la traçabilité. |
+| C3 | Le « mode hors ligne » était annoncé alors qu'il n'enregistrait rien. | Implémentation réelle et chiffrée (§6), testée unitairement ; le protocole `/sync/push/` est vérifié contre le backend. |
+
+### Élevée
+| # | Problème | Correction |
+|---|---|---|
+| E1 | Clôture de téléexpertise proposée en `accepted` / `info_requested`, alors que le backend ne l'autorise qu'en `answered`. | Bouton affiché seulement en `answered`. |
+| E2 | Régénération du résumé proposée en `info_requested`, alors que le backend ne l'autorise qu'en brouillon (et renvoie une 500 sinon, voir §7). | Bouton limité au brouillon. |
+| E3 | Avis du spécialiste limité à l'état `accepted`. | Ouvert en `accepted`, `info_requested` et `answered`, comme dans le backend. |
+| E4 | `question` facultative dans le formulaire alors qu'elle est obligatoire côté backend. | Champ obligatoire. |
+| E5 | Notes saisies à la création écrasées en silence par la génération du résumé. | Notes éditées sur le brouillon via `PATCH` (`clinical_summary.requester_notes`). |
+| E6 | « Envoyer » proposé pour toutes les orientations, alors que seules `referral` et `emergency_referral` peuvent être envoyées. | Actions calculées selon la décision, l'état et la structure (origine ou accueil). |
+| E7 | `to_structure` jamais renseigné : l'accusé de réception par la structure d'accueil était impossible. | Choix de la structure d'accueil ; bouton « Accuser réception » côté accueil. |
+| E8 | Recherche de patientes faite sur la page courante uniquement. | `?search=` côté serveur, avec délai de saisie. |
+| E9 | Listes de sélection de patientes limitées aux 25 premières (rendez-vous, téléexpertise). | `PatientPicker` à recherche serveur. |
+| E10 | Fonctions du dossier absentes : profil médical, antécédents, consignes, modification de l'identité, partage avec la patiente (la patiente ne voyait **aucune** consultation), acquittement des déclarations, consentements, annulation tracée, historique des versions, chronologie professionnelle, dépôt de documents par la patiente. | Toutes intégrées (§3). |
+| E11 | Le gynécologue n'avait aucun accès au dossier, malgré le droit de lecture que lui donne le backend après une prise en charge. | Menu « Dossiers partagés », en lecture seule. |
+| E12 | Routes de l'interface accessibles à tous les rôles (structures, utilisateurs, urgence, audit). | Gardes de rôle. |
+
+### Moyenne
+| # | Problème | Correction |
+|---|---|---|
+| M1 | Champs `datetime-local` alimentés par `toISOString()` : affichage en UTC, donc décalé. | `toDateTimeLocal` / `fromDateTimeLocal` en heure locale (testé). |
+| M2 | Compteur de notifications calculé sur la première page. | `GET /notifications/unread-count/`, rafraîchi toutes les 60 s quand l'onglet est visible. |
+| M3 | Calendrier : clé de jour sans zéros (date invalide) ; jusqu'à 20 pages chargées en séquence. | Agenda paginé et groupé par jour. Le calendrier mensuel est retiré : il ne pouvait afficher qu'une vue partielle et coûteuse. |
+| M4 | Accueil admin : statistiques chargées mais non affichées. | Panneau de statistiques complet, avec filtres de période (et de structure pour le super-admin). |
+| M5 | Recherche d'utilisateurs par `JSON.stringify` côté client. | `?search=`, `role`, `structure` et `is_active` côté serveur. |
+| M6 | Portail : « Grossesse en cours » affiché pour toute grossesse, même terminée. | Filtre `state === "ongoing"`. |
+| M7 | Identifiant UUID du spécialiste affiché brut. | Libellés par rôle ; aucun UUID affiché, sauf dans l'audit et l'urgence, où il est utile. |
+| M8 | La version n'était pas toujours renvoyée sur les `PATCH`, d'où des conflits. | Toutes les modifications envoient la `version` lue ; un 409 affiche un message dédié. |
+
+### Faible
+| # | Problème | Correction |
+|---|---|---|
+| F1 | Google Fonts : fuite de l'adresse IP vers un tiers et échec hors ligne. | Retiré ; `meta referrer=no-referrer`. |
+| F2 | Composants morts (`Structures` / `Users` dans `modules.tsx`). | Ancien code supprimé (conservé dans l'historique git). |
+| F3 | Formulaire admin proposant n'importe quel rôle. | Rôles limités à ceux que le backend autorise (`assignableRoles`). |
+| F4 | Code minifié et monolithique, impossible à relire. | Code lisible, typé, documenté. |
+
+## 3. Correspondance frontend ↔ backend (toutes les routes de `/api/v1/`)
+
+Légende : **Oui** = utilisée par un écran ; **Non** = non exploitée (justifiée).
+
+| Route backend | Méthodes | Utilisée | Écran / usage |
+|---|---|---|---|
+| `health/` | GET | Oui | Sonde de retour du réseau (hors ligne) |
+| `health/ready/` | GET | Non | Supervision technique, sans usage dans l'interface |
+| `auth/login/` | POST | Oui | Connexion |
+| `auth/refresh/` | POST | Oui | Restauration de session (cookie HttpOnly), rejeu après un 401 |
+| `auth/logout/` | POST | Oui | Menu utilisateur |
+| `auth/me/` | GET, PATCH | Oui | Session ; « Mon compte » |
+| `auth/register/` | POST | Oui | Inscription patiente |
+| `auth/password/change/` | POST | Oui | « Mon compte », puis déconnexion |
+| `users/` | GET, POST | Oui | Comptes (recherche et filtres serveur, création) |
+| `users/{id}/` | GET, PATCH | PATCH | Modification d'un compte |
+| `users/{id}/activate/`, `deactivate/` | POST | Oui | Comptes |
+| `structures/` | GET, POST | Oui | Structures ; listes de choix (rendez-vous, référence, avis) |
+| `structures/{id}/` | GET, PATCH | PATCH | Modification (super-admin) |
+| `patients/` | GET, POST | Oui | Liste (`?search=`) ; création (hors ligne possible) |
+| `patients/{id}/` | GET, PATCH | Oui | En-tête du dossier ; modification de l'identité avec version |
+| `patients/{id}/history/` | GET | Oui | Historique de la fiche d'identité |
+| `patients/{id}/void/` | POST | Non | Annulation d'une fiche patiente : action lourde, non demandée dans les parcours (voir §5) |
+| `patients/{id}/record/` | GET | Oui | Synthèse du dossier |
+| `patients/{id}/timeline/` | GET | Oui | Onglet Chronologie |
+| `patients/{id}/link-code/` | POST | Oui | Onglet Accès : code masqué, copiable, effacé après 2 min |
+| `patients/{id}/consents/` | GET, POST | Oui | Onglet Accès & consentements |
+| `patients/emergency-access/` | GET, POST | Oui | Accès d'urgence (UUID) |
+| `patients/emergency-access/{id}/revoke/` | POST | Oui | Accès d'urgence |
+| `care/medical-profiles/` (+ `{id}`, `history`, `void`) | GET, POST, PATCH | Oui | Onglet Profil & antécédents |
+| `care/antecedents/` (idem) | GET, POST, PATCH | Oui | Onglet Profil & antécédents |
+| `care/pregnancies/` (idem) | GET, POST, PATCH | Oui | Onglet Grossesse |
+| `care/consultations/` (idem) | GET, POST, PATCH | Oui | Onglet Consultations ; brouillon modifiable, partage après validation |
+| `care/consultations/{id}/validate/` | POST | Oui | Validation avec version |
+| `care/vital-signs/` (idem) | GET, POST, PATCH | Oui | Onglet Constantes |
+| `care/exam-results/` (idem) | GET, POST, PATCH | Oui | Onglet Examens |
+| `care/prescriptions/` (idem) | GET, POST, PATCH | Oui | Onglet Prescriptions (partage, arrêt) |
+| `care/instructions/` (idem) | GET, POST, PATCH | Oui | Onglet Consignes (`visible_to_patient`) |
+| `care/referrals/` (idem) | GET, POST, PATCH | Oui | Onglet Orientations |
+| `care/referrals/{id}/send|receive|complete|cancel/` | POST | Oui | Actions selon la décision, l'état et la structure |
+| `care/self-reports/` | GET | Oui | Boîte « Déclarations » (`?reviewed=false`) |
+| `care/self-reports/{id}/review/` | POST | Oui | Marquer comme lue |
+| `alerts/` (+ `{id}`, `history`, `void`) | GET, POST, PATCH | Oui | Onglet Alertes ; boîte « Alertes » (`?state=`) |
+| `alerts/{id}/acknowledge/`, `resolve/` | POST | Oui | Boîte et onglet Alertes |
+| `documents/` | GET, POST (multipart) | Oui | Onglet Documents |
+| `documents/{id}/` | PATCH | Oui | Partager / retirer le partage |
+| `documents/{id}/history/`, `void/` | GET, POST | Oui | Onglet Documents |
+| `documents/{id}/download/` | GET | Oui | Téléchargement (tracé) |
+| `teleexpertise/requests/` | GET, POST | Oui | Liste (file commune / mes demandes / statut) ; création |
+| `teleexpertise/requests/{id}/` | GET, PATCH | Oui | Détail ; modification du brouillon |
+| `…/regenerate-summary/`, `attachments/`, `submit/`, `accept/`, `close/`, `cancel/` | POST | Oui | Détail, selon l'état et le rôle |
+| `…/messages/`, `…/opinions/` | GET, POST | Oui | Échanges, compléments, avis |
+| `appointments/` | GET, POST | Oui | Agenda ; demande (patiente) ; rendez-vous fixé (soignant) |
+| `appointments/{id}/confirm|decline|cancel|complete|no-show/` | POST | Oui | Agenda (créneau modifiable et note) |
+| `notifications/` | GET | Oui | Page et menu Notifications |
+| `notifications/unread-count/` | GET | Oui | Badge |
+| `notifications/{id}/read/`, `read-all/` | POST | Oui | Notifications |
+| `portal/link/` | POST | Oui | Accueil patiente non reliée |
+| `portal/profile/` | GET, PATCH | PATCH | Mes coordonnées (avec version) |
+| `portal/record/` | GET | Oui | Accueil et « Mon dossier » |
+| `portal/timeline/` | GET | Oui | Mon dossier, Historique |
+| `portal/instructions/`, `portal/prescriptions/` | GET | Non | Données déjà fournies par `portal/record/` |
+| `portal/documents/` | GET, POST | Oui | Mes documents ; dépôt par la patiente |
+| `portal/documents/{id}/download/` | GET | Oui | Mes documents |
+| `portal/self-reports/` | GET, POST | Oui | Mes messages |
+| `sync/manifest/` | GET | Non | Liste d'entités fixée côté client (identique au manifeste) ; candidat à un contrôle de version futur |
+| `sync/push/` | POST | Oui | File hors ligne |
+| `sync/pull/` | GET | Non | La lecture hors ligne repose sur le cache chiffré des écrans consultés ; une synchronisation descendante complète du périmètre augmenterait l'exposition des données sur l'appareil (décision à prendre avec l'équipe) |
+| `dashboard/stats/` | GET | Oui | Accueils soignant, admin et super-admin (filtres de période et de structure) |
+| `audit/logs/` | GET | Oui | Journal d'audit (action, ressource, résultat, période) |
+
+## 4. Appels incorrects corrigés
+
+1. La clôture, la régénération et l'avis étaient appelés dans des états interdits (E1 à E3).
+2. Création de téléexpertise sans `question`, d'où un 400 (E4).
+3. `clinical_summary.notes` envoyé à la création : ignoré par le backend (E5).
+4. `send` appelé sur une orientation sans transfert, d'où un 423 (E6).
+5. Les `PATCH` ne renvoyaient pas toujours la `version`, d'où des 409 (M8).
+6. Créneaux de rendez-vous envoyés avec un décalage horaire (M1).
+7. Recherche d'utilisateurs et de patientes faite côté client (E8, M5).
+
+## 5. Fonctionnalités manquantes ou partielles (non inventées)
+
+| Fonctionnalité du cahier des charges | État backend | Frontend |
+|---|---|---|
+| Vidéo / téléassistance en direct | `session_url` et `session_scheduled_at` existent mais ne sont jamais renseignés par l'API | Affiché comme « non disponible » |
+| Analyse par IA (`ai_findings`) | Toujours vide | Non présentée |
+| SMS, double authentification | Absents | Absents |
+| Choix nominatif du spécialiste | Route `GET /teleexpertise/requests/specialists/` ajoutée (2ᵉ intervention, §10) | Sélecteur « Spécialiste sollicité » : choix nominatif ou file commune |
+| Annulation d'une fiche patiente (`patients/{id}/void/`) | Existe | Non exposée : action irréversible sur l'identité, à valider avec l'équipe médicale |
+| Complétude des dossiers | `record_completeness: null` | Non affichée (critères à définir par l'équipe médicale) |
+| Synchronisation descendante (`sync/pull`) | Existe | Non utilisée (voir §3) |
+| Alertes automatiques (protocoles) | Aucun moteur | Alertes saisies manuellement, comme indiqué dans l'interface |
+
+## 6. Sécurité
+
+| Gravité | Constat | Statut |
+|---|---|---|
+| Critique | Hors ligne fictif (C3) | Corrigé : AES-GCM 256, clé dérivée du PIN (PBKDF2-SHA-256, 310 000 itérations), jamais stockée. IV aléatoire par écriture. Coffre lié au compte et à la structure (« autre compte » détecté). |
+| Élevée | Routes non protégées par rôle | Corrigé (gardes). Le contrôle réel reste celui du backend : un 403/404 est affiché, jamais contourné. |
+| Moyenne | Jeton d'accès | En mémoire uniquement. Renouvellement par cookie HttpOnly (`/api/v1/auth/`) ; rien dans localStorage ni sessionStorage. |
+| Moyenne | Données médicales sur l'appareil | Chiffrées uniquement (IndexedDB). Verrouillage après 5 min d'inactivité. Effacement après 5 PIN erronés. À la déconnexion : effacement si la file est vide, sinon verrouillage. |
+| Moyenne | Code de liaison | Masqué par défaut, copie explicite, retiré de l'écran après 2 min. |
+| Faible | Ressource tierce (Google Fonts) | Supprimée. |
+| Faible | Téléversements | Types et taille (10 Mo) vérifiés côté client par confort ; le backend vérifie la signature réelle du fichier. |
+
+Limite assumée et documentée : le chiffrement protège un appareil perdu ou volé **verrouillé**, pas un appareil compromis pendant son utilisation.
+
+## 7. Anomalies backend constatées
+
+> **Mise à jour (2ᵉ intervention)** : les trois anomalies ci-dessous ont été **corrigées dans le backend** avec l'accord du porteur du projet, avec tests de non-régression (voir §10.1). Le tableau est conservé pour la traçabilité.
+
+| Gravité | Anomalie | Reproduction | Correctif suggéré (backend) | Mesure côté frontend |
+|---|---|---|---|---|
+| **Critique** | Une demande de téléexpertise avec pièce jointe ne peut plus changer d'état : soumission, régénération, annulation, clôture… tout renvoie une **500**. | `POST …/attachments/ {document}`, puis `POST …/cancel/` ou `…/submit/`. Trace : `TypeError: Object of type Document is not JSON serializable`, dans `core/records.py:163` (`transition` → `RecordRevision.objects.create`). L'instantané inclut la relation `attachments` sous forme d'objets. | Dans le calcul de l'instantané (`core/records.py`), sérialiser les relations plusieurs-à-plusieurs en liste d'identifiants (`str(pk)`) ou les exclure. | Bouton « Joindre un document » **désactivé**, avec une explication (constante `ATTACHMENTS_ENABLED` dans `TeleDetailPage.tsx`) : il bloquerait la demande définitivement. À réactiver après correction. |
+| Élevée | `GET /dashboard/stats/` renvoie une **500** pour le super-admin. | `TypeError: keys must be str, int, float, bool or None, not UUID`. `usage.by_structure` est construit par `_counts(consultations, "structure")`, avec des clés UUID (`dashboard/views.py:116`). | Convertir les clés en `str` dans `_counts`, ou pour `by_structure`. | L'accueil super-admin affiche l'erreur réelle (« Statistiques indisponibles », avec un bouton Réessayer) ; aucune donnée inventée. |
+| Moyenne | Aucune route ne permet aux soignants de lister les gynécologues. | — | `GET /users/specialists/` (nom et identifiant) pour les soignants de terrain, si le choix nominatif est confirmé. | Envoi dans la file commune (comportement prévu par le backend). |
+
+L'ancienne 500 de `regenerate-summary` hors brouillon (V5.1) vient de la même cause quand un document est joint. Sans pièce jointe, le backend renvoie correctement un **409**, vérifié ci-dessous.
+
+## 8. Résultats des tests (exécutés le 19/12/2026)
+
+### 8.1 Contrôles statiques et compilation
+- `npm run typecheck` (TypeScript strict) : **0 erreur**.
+- `npm run build` : **réussi**. JS 474,8 kB (138,7 kB gzip) ; CSS 61,5 kB (9,8 kB gzip). La V5.1 faisait 420 kB de JS et 109 kB de CSS.
+- `npm install` : **0 vulnérabilité**.
+
+### 8.2 Tests unitaires (Vitest), `npm test` : **24 réussis sur 24**
+- `src/offline/offline.test.ts`, 9 tests :
+  - validité du PIN ;
+  - chiffrement et déchiffrement, sans texte clair stocké ;
+  - IV unique ;
+  - refus d'un mauvais PIN ;
+  - construction des opérations ;
+  - file de synchronisation (applied ou duplicate retirés, conflict ou rejected conservés, error réessayée, coupure réseau sans perte, lots ordonnés).
+- `src/lib/lib.test.ts`, 15 tests :
+  - `datetime-local` en heure locale, clés de jour, âge gestationnel, âge, saisie décimale ;
+  - UUID ;
+  - construction des paramètres de requête ;
+  - analyse des erreurs API (400 par champ, 409, 423, 429, réponse non JSON) ;
+  - matrice des rôles alignée sur le backend.
+
+### 8.3 Intégration contre le backend réel (Docker, base PostgreSQL de test isolée, comptes fictifs)
+Script de parcours : exactement les appels du nouveau frontend, pour les 7 profils (deux sages-femmes de structures différentes, infirmier·ère, gynécologue, admin, super-admin, patiente).
+
+- **Premier passage : 75 réussites sur 87.** Les 12 échecs viennent des deux anomalies du §7 (pièce jointe, statistiques) et d'une attente erronée du script sur le rejeu de synchronisation : le backend renvoie `applied` avec `replayed: true`, comme documenté. La file du frontend traite bien ce cas.
+- **Second passage, flux de téléexpertise sans pièce jointe : 84 réussites sur 88.**
+  - 3 échecs du portail sont dus au rejeu : le compte patiente de test était déjà relié à la patiente du premier passage, où ces 3 contrôles avaient réussi.
+  - 1 échec réel : les statistiques du super-admin (§7).
+  - L'anomalie des pièces jointes a été reproduite volontairement : annulation après une pièce jointe, **500**.
+
+Parcours validés, entre autres :
+
+- **Patiente et dossier** :
+  - création idempotente (id client) ;
+  - recherche serveur ;
+  - PATCH avec version, et conflit 409 sur une version obsolète ;
+  - historique ;
+  - les 9 ressources cliniques ;
+  - verrouillage d'une consultation validée et partage avec la patiente ;
+  - cycle complet des alertes (alerte résolue figée).
+- **Orientations** : envoi refusé hors transfert ; référence vers une autre structure, puis lecture et accusé de réception par la structure d'accueil.
+- **Documents** : téléversement multipart, téléchargement, historique.
+- **Accès et consentements** : chronologie ; consentements ; code de liaison, puis liaison par la patiente.
+- **Portail patiente** : seuls les éléments partagés sont visibles ; déclarations ; demande de rendez-vous ; coordonnées avec version.
+- **Suivi soignant** : déclarations acquittées ; rendez-vous confirmé sur un autre créneau ; rendez-vous fixé par un soignant.
+- **Téléexpertise** : flux complet, avec file commune anonymisée, droit de lecture du gynécologue ouvert par la prise en charge et refus de toute écriture.
+- **Synchronisation** : `applied`, rejeu, `duplicate`, `rejected` pour un numéro de dossier en double.
+- **Administration** : périmètre de l'admin (aucun dossier, création limitée aux rôles autorisés) ; audit filtré.
+- **Urgence** : justification trop courte refusée ; ouverture par UUID, lecture, révocation, puis refus.
+- **Notifications** : compteur et marquage global.
+
+### 8.4 Non testé (à faire en recette)
+- **Rendu dans un navigateur** : aucun test de bout en bout automatisé. Les écrans ont été vérifiés par la compilation et le typage, mais pas manipulés à la souris.
+- **Coffre IndexedDB** : non testé dans un navigateur réel. Le chiffrement et la file sont testés unitairement ; le stockage IndexedDB lui-même ne l'est pas.
+- **Accessibilité et affichage mobile** : à vérifier sur appareil.
+
+## 9. Journal des modifications
+
+- **Supprimés** : `src/api.ts`, `clinical.tsx`, `modules.tsx`, `modules2.tsx`, `modules3.tsx`, `more.tsx`, `offline.ts` et l'ancien `index.css`, tous remplacés.
+- **Créés** :
+  - `src/api/` (client, types, catalogue des routes, hooks) ;
+  - `src/auth/AuthContext.tsx` ;
+  - `src/offline/` (crypto, vault, outbox, OfflineContext) ;
+  - `src/components/` (Icon, ui) ;
+  - `src/lib/` (format, labels, roles, id) ;
+  - `src/app/` (App, AppShell, navigation, OfflineControl) ;
+  - `src/features/` : auth, dashboard, patients, care, appointments, tele, portal, admin, notifications, profile, offline, shared ;
+  - `src/styles/index.css`.
+- **Modifiés** :
+  - `src/main.tsx` (amorçage) ;
+  - `index.html` (sans Google Fonts) ;
+  - `package.json` (scripts `typecheck` et `test`, `vitest`) ;
+  - `vite.config.ts` (configuration des tests).
+- **Backend (1ʳᵉ intervention)** : aucune modification. Voir §10.1 pour les corrections de la 2ᵉ intervention.
+
+
+## 10. Deuxième intervention : finalisation des espaces (19/12/2026)
+
+Décisions du porteur du projet avant les travaux :
+- **Temps réel** (WebSocket, SSE ou interrogation périodique) : **reporté**. Le backend déployé sur Render reste inchangé sur ce point. Une solution en frontend seul (interrogation périodique légère, sans modification du backend) est possible et sera décidée ultérieurement.
+- **Messagerie patiente ↔ professionnel** : **non développée**. Le backend ne la propose pas ; le manque est documenté (§10.4).
+- **Anomalies backend du §7** : **corrigées**.
+
+### 10.1 Corrections backend (ciblées, routes existantes inchangées)
+
+| Anomalie | Correctif | Fichier | Test de non-régression |
+|---|---|---|---|
+| 500 après une pièce jointe de téléexpertise | L'instantané d'historique convertit les relations plusieurs-à-plusieurs en liste d'identifiants | `apps/core/records.py` (`snapshot`) | `test_attachment_then_transition` |
+| 500 sur `/dashboard/stats/` (super-admin) | Clés des répartitions converties en texte (UUID de structure) | `apps/dashboard/views.py` (`_counts`) | `test_super_admin_stats_by_structure` |
+| Aucune route pour lister les spécialistes | **Nouvelle route en lecture** `GET /api/v1/teleexpertise/requests/specialists/` : réservée aux sages-femmes et infirmier·ères ; renvoie seulement `id`, `first_name`, `last_name` (ni e-mail ni téléphone) ; 403 pour les autres rôles | `apps/teleexpertise/views.py`, `serializers.py` | `test_specialists_directory` |
+
+Le schéma `docs/api/openapi.yaml` a été régénéré (`spectacular --validate --fail-on-warn`) : seule la nouvelle route et son schéma `Specialist` ont été ajoutés.
+
+**Déploiement** : aucune migration et aucune nouvelle dépendance. Un simple redéploiement du service Render suffit.
+
+### 10.2 Frontend : ce qui a changé
+
+- **Sage-femme et infirmier·ère** : nouvel accueil avec 6 indicateurs : patientes suivies, consultations du jour (et brouillons à valider), rendez-vous du jour, demandes de rendez-vous, alertes (dont critiques), téléexpertises (avis reçus, compléments demandés). Il présente aussi :
+  - les dossiers nécessitant une attention (patientes en alerte, la plus grave en premier) ;
+  - l'agenda chronologique ;
+  - les consultations récentes ;
+  - les demandes de rendez-vous des patientes ;
+  - les échanges avec les spécialistes (dernière activité en premier) ;
+  - les déclarations des patientes.
+- **Spécialiste** : demandes adressées nommément ajoutées à la file commune, triées par urgence puis par ancienneté. Indicateurs : à prendre en charge, urgentes, avis à rédiger, compléments attendus, traitées. Listes dédiées pour chaque état.
+- **Téléexpertise** :
+  - pièces jointes réactivées ;
+  - nouvelle carte « Pièces jointes » (téléchargement audité) ;
+  - choix nominatif du spécialiste à la création ;
+  - nom du spécialiste désigné affiché dans le suivi.
+- **Patiente** :
+  - accueil : prochain rendez-vous et demandes en attente, âge gestationnel (en SA, calculé depuis le terme saisi par l'équipe), traitements en cours, notifications non lues, dernières consultations partagées, recommandations, état de lecture de ses messages ;
+  - dossier en sections : identité, coordonnées, grossesse, consultations, traitements et consignes, historique.
+- **Administrateur de structure** : comptes actifs par rôle, comptes désactivés, activité récente (journal d'audit avec libellés lisibles), statistiques de la structure.
+- **Super-administrateur** :
+  - indicateurs : comptes patientes, professionnels actifs, sages-femmes, infirmier·ères, spécialistes, établissements ;
+  - évolution sur 6 mois (consultations validées, téléexpertises, alertes) ;
+  - répartition des comptes ;
+  - activité récente ;
+  - statistiques filtrables par structure, désormais fonctionnelles.
+- **Journal d'audit** : libellé lisible de chaque action (code technique conservé en dessous) et rôle en clair.
+- **Graphiques** : composants légers sans dépendance (`components/charts.tsx`), alimentés uniquement par l'API, avec la valeur exacte affichée.
+- **Onglets** : passage à la ligne au lieu d'un défilement masqué. Le 13ᵉ onglet du dossier (« Accès & consentements », code de liaison) était invisible.
+- **Contenus** : la recherche de mentions « démo », « maquette », « IA générée », « bientôt disponible » et d'autres textes de développement visibles n'a rien trouvé. La note interne sur la complétude des dossiers a été retirée de l'interface.
+
+### 10.3 Tests exécutés (19/12/2026)
+
+| Contrôle | Résultat |
+|---|---|
+| `pytest` backend (`--ds=config.settings.test`), avec les 3 nouveaux tests | **Tous réussis, aucun échec** (138 tests) ; `ruff` : aucun avertissement |
+| `tsc --noEmit` | 0 erreur |
+| `npm run build` | Réussi (JS 498 kB, 145 kB gzip) |
+| Vitest | **26/26** (2 nouveaux tests : âge gestationnel depuis le terme, libellés d'audit) |
+| Parcours d'intégration API, sur une pile Docker locale isolée avec des comptes `@test.local` | **116/116** |
+
+Le parcours couvre, entre autres :
+- la pièce jointe suivie d'une soumission et d'une annulation (500 avant correctif) ;
+- l'annuaire des spécialistes (sans coordonnées, refusé au spécialiste et à la patiente) ;
+- la demande nominative, visible par le spécialiste désigné ;
+- les statistiques globales du super-admin (500 avant correctif) ;
+- chaque appel des nouveaux tableaux de bord ;
+- l'isolation entre structures et le refus de l'API soignant à une patiente.
+
+Aucune donnée n'a été créée en production.
+
+Remarque : lancés dans le conteneur de développement sans `--ds=config.settings.test`, 3 tests de `test_sync.py` échouent. Le délai de synchronisation y vaut 5 s, au lieu de 0 dans les réglages de test. Ce n'est pas un défaut du code.
+
+### 10.4 Limites et fonctionnalités restant à développer (backend)
+
+| Besoin de la mission | État | Ce qu'il faudrait |
+|---|---|---|
+| Messagerie patiente ↔ professionnel | **Absente du backend.** La patiente peut seulement transmettre des déclarations (symptômes, mesures, questions), que l'équipe marque comme lues, sans réponse écrite. | Module de conversations : modèle, permissions alignées sur le dossier, audit, routes |
+| Temps réel (messages, notifications, listes) | **Non implémenté** (décision reportée). Les données se rafraîchissent après chaque action et à chaque ouverture de page. | Au choix : interrogation périodique côté frontend (sans toucher au backend), SSE ou WebSocket (Django Channels, passage en ASGI, Redis) |
+| Antécédents et profil médical visibles par la patiente | `/portal/record/` ne les expose pas | Décision médicale, puis extension du sérialiseur du portail |
+| Filtres et tri serveur des listes Patientes et Comptes | Recherche et pagination seulement (`search`, `page`). Comptes : filtres rôle, structure, statut. | Paramètres `ordering` et filtres côté backend. Aucun tri local présenté comme global. |
+| Nombre total de dossiers patientes (super-admin) | Le super-admin n'a pas accès aux dossiers | Agrégat dédié dans `/dashboard/stats/`. L'accueil affiche les comptes patientes actifs, libellé explicite. |
+| Consultations du jour | Pas de filtre par date côté API | Calculées sur les 50 consultations les plus récentes. Filtre `occurred_at` à ajouter pour un compte exact au-delà. |
+| Vidéo (téléassistance) | `session_url` jamais renseigné | Intégration de visioconférence |

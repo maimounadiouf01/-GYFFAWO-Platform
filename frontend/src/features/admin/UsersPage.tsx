@@ -3,6 +3,7 @@
  * sa structure. Super-admin : tous les rôles sauf super-admin (créés en console).
  */
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/endpoints";
 import { useAction, useDebounced, useQuery } from "../../api/hooks";
 import type { ManagedUser, Role } from "../../api/types";
@@ -129,7 +130,12 @@ export function UsersPage() {
   const [structure, setStructure] = useState("");
   const [active, setActive] = useState<"true" | "false" | "">("");
   const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<ManagedUser | "new" | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [editing, setEditingState] = useState<ManagedUser | "new" | null>(params.get("nouveau") === "1" ? "new" : null);
+  const setEditing = (value: ManagedUser | "new" | null) => {
+    setEditingState(value);
+    if (value === null && params.has("nouveau")) setParams({}, { replace: true });
+  };
   const search = useDebounced(term.trim(), 350);
   const query = useQuery(
     () => api.users.list({ search: search || undefined, role: role || undefined, structure: structure || undefined, is_active: active || undefined, page }),

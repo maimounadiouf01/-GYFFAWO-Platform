@@ -35,14 +35,6 @@ import {
 import { isFieldClinician, isSpecialist } from "../../lib/roles";
 import { usePatients, useStructures } from "../shared/lookups";
 
-/**
- * Pièces jointes désactivées : anomalie backend constatée (docs/06-audit-frontend.md §7).
- * Après `POST …/attachments/`, toute transition (soumettre, régénérer, annuler, clôturer…)
- * renvoie une 500 (`Object of type Document is not JSON serializable` dans
- * core/records.transition) : la demande serait bloquée définitivement. À réactiver dès
- * la correction côté backend.
- */
-const ATTACHMENTS_ENABLED = false;
 
 type Summary = Record<string, unknown>;
 const asList = (value: unknown) => (Array.isArray(value) ? (value as Record<string, unknown>[]) : []);
@@ -211,6 +203,48 @@ function AttachModal({ request, onClose }: { request: TeleRequest; onClose: () =
   );
 }
 
+/** Documents joints à la demande, téléchargeables avec les droits de l'utilisateur (accès audité). */
+function AttachmentsCard({ request }: { request: TeleRequest }) {
+  const toast = useToast();
+  const docs = useQuery(() => api.documents.list({ patient: request.patient }), [request.patient, request.attachments.length], {
+    enabled: request.attachments.length > 0,
+  });
+  const attached = (docs.data?.results ?? []).filter((doc) => request.attachments.includes(doc.id));
+  return (
+    <Card>
+      <CardHeader title="Pièces jointes" subtitle={`${request.attachments.length} document(s)`} icon="file" />
+      {request.attachments.length === 0 ? (
+        <p className="text-[13.5px] text-ink-muted">Aucun document joint à cette demande.</p>
+      ) : docs.error ? (
+        <ErrorState error={docs.error} onRetry={docs.reload} />
+      ) : !docs.data ? (
+        <Skeleton lines={2} />
+      ) : (
+        <ul className="divide-y divide-line">
+          {attached.map((doc) => (
+            <li key={doc.id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{doc.title}</span>
+                <span className="text-[12.5px] text-ink-muted">
+                  {DOCUMENT_CATEGORY_LABELS[doc.category]} · {formatDate(doc.created_at)}
+                </span>
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="download"
+                onClick={() => void api.documents.download(doc).catch(() => toast("Téléchargement impossible.", "danger"))}
+              >
+                Ouvrir
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function OpinionModal({ request, onClose }: { request: TeleRequest; onClose: () => void }) {
   const toast = useToast();
   const { structures } = useStructures();
@@ -340,6 +374,16 @@ export function TeleDetailPage() {
 
   const isRequester = Boolean(full && isFieldClinician(user.role) && user.structure_id === full.requester_structure_id);
   const isAssigned = Boolean(full && full.specialist === user.id);
+  // Nom du spécialiste désigné : annuaire réservé aux soignants demandeurs.
+  const specialists = useQuery(() => api.tele.specialists(), [], { enabled: isFieldClinician(user.role) && Boolean(full?.specialist) });
+  const assignedSpecialist = specialists.data?.find((item) => item.id === full?.specialist);
+  const specialistLabel = !full?.specialist
+    ? "File commune (non attribuée)"
+    : isAssigned
+      ? "Vous"
+      : assignedSpecialist
+        ? `Dr ${assignedSpecialist.first_name} ${assignedSpecialist.last_name}`
+        : "Spécialiste désigné";
   const tags = ["tele", `tele:${requestId}`];
   const done = (message: string) => () => {
     setModal(null);
@@ -468,17 +512,11 @@ export function TeleDetailPage() {
                         Relire et soumettre
                       </Button>
                     )}
-                    {["draft", "accepted", "info_requested"].includes(full.status) &&
-                      (ATTACHMENTS_ENABLED ? (
-                        <Button icon="file" onClick={() => setModal("attach")}>
-                          Joindre un document
-                        </Button>
-                      ) : (
-                        <p className="rounded-[10px] bg-surface-soft p-3 text-[12.5px] text-ink-muted">
-                          Pièces jointes momentanément désactivées (anomalie serveur en cours de correction). Le spécialiste consulte les documents depuis le dossier de la
-                          patiente après prise en charge.
-                        </p>
-                      ))}
+                    {["draft", "accepted", "info_requested"].includes(full.status) && (
+                      <Button icon="file" onClick={() => setModal("attach")}>
+                        Joindre un document
+                      </Button>
+                    )}
                     {full.status === "answered" && (
                       <Button variant="primary" icon="check" onClick={() => setModal("close")}>
                         Clôturer avec la décision finale
@@ -522,16 +560,17 @@ export function TeleDetailPage() {
                   </ul>
                 )}
               </Card>
+              <AttachmentsCard request={full} />
               <Card>
                 <CardHeader title="Suivi" icon="clock" />
                 <DescriptionList
                   items={[
+                    { label: "Spécialiste", value: specialistLabel },
                     { label: "Créée", value: formatDateTime(full.created_at) },
                     { label: "Soumise", value: formatDateTime(full.submitted_at) },
                     { label: "Prise en charge", value: formatDateTime(full.accepted_at) },
                     { label: "Avis rendu", value: formatDateTime(full.answered_at) },
                     { label: "Clôturée", value: formatDateTime(full.closed_at) },
-                    { label: "Documents joints", value: String(full.attachments.length) },
                   ]}
                 />
                 {full.final_decision && (

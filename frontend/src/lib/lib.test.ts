@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildQuery, parseError } from "../api/client";
 import type { User } from "../api/types";
-import { ageFrom, dayKey, fromDateTimeLocal, gestationalAge, numberOrNull, toDateTimeLocal } from "./format";
+import { ageFrom, dayKey, fromDateTimeLocal, gestationalAge, lmpFromDueDate, numberOrNull, toDateTimeLocal } from "./format";
+import { describeAuditAction } from "./labels";
 import { isUuid, newId } from "./id";
 import { assignableRoles, canReadRecords, canSeeStats, canUseAppointments, canWriteRecords, requiresStructure } from "./roles";
 
@@ -111,5 +112,20 @@ describe("matrice des rôles (alignée sur accounts/roles.py et patients/policie
     expect(assignableRoles(user("sage_femme"))).toEqual([]);
     expect(requiresStructure("admin") && requiresStructure("sage_femme")).toBe(true);
     expect(requiresStructure("gynecologue") || requiresStructure("patiente")).toBe(false);
+  });
+});
+
+describe("suivi de grossesse et audit", () => {
+  it("déduit la DDR du terme (terme − 280 jours) et l'âge gestationnel", () => {
+    expect(lmpFromDueDate("2026-10-08")).toBe("2026-01-01");
+    expect(lmpFromDueDate(null)).toBeNull();
+    expect(gestationalAge(lmpFromDueDate("2026-10-08"), new Date(2026, 2, 12))).toEqual({ weeks: 10, days: 0 });
+  });
+
+  it("rend les actions d'audit lisibles sans perdre les inconnues", () => {
+    expect(describeAuditAction("teleexpertise_request.accept")).toBe("Téléexpertise · prise en charge");
+    expect(describeAuditAction("patient.link_code.issue")).toBe("Dossier patiente · code de liaison généré");
+    expect(describeAuditAction("auth.login")).toBe("Authentification · connexion");
+    expect(describeAuditAction("inconnu.truc")).toBe("inconnu · truc");
   });
 });

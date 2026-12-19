@@ -226,3 +226,36 @@ def test_consent_can_be_required(client_for, sage_femme, patient):
 @pytest.mark.parametrize("fixture", ["admin_a", "super_admin", "patient_user"])
 def test_non_clinicians_have_no_access(request, client_for, fixture):
     assert client_for(request.getfixturevalue(fixture)).get(URL).status_code == 403
+
+
+def test_attachment_then_transition(client_for, sage_femme, gynecologue, patient):
+    """Régression : après une pièce jointe, l'historique (snapshot M2M) provoquait une 500."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    sf = client_for(sage_femme)
+    doc = sf.post(
+        "/api/v1/documents/",
+        {"patient": str(patient.id), "category": "report", "title": "Écho",
+         "file": SimpleUploadedFile("echo.pdf", b"%PDF-1.4 contenu", "application/pdf")},
+        format="multipart",
+    )  # fmt: skip
+    assert doc.status_code == 201, doc.json()
+    req = draft(sf, patient)
+    r = sf.post(f"{URL}{req['id']}/attachments/", {"document": doc.json()["id"]}, format="json")
+    assert r.status_code == 200
+    submitted = submit(sf, r.json())
+    assert submitted["status"] == "submitted"
+    accepted = client_for(gynecologue).post(f"{URL}{req['id']}/accept/")
+    assert accepted.status_code == 200
+
+
+def test_specialists_directory(client_for, sage_femme, gynecologue, admin_a, patient_user):
+    r = client_for(sage_femme).get(f"{URL}specialists/")
+    assert r.status_code == 200
+    assert r.json() == [
+        {"id": str(gynecologue.id), "first_name": gynecologue.first_name,
+         "last_name": gynecologue.last_name}
+    ]  # fmt: skip
+    assert client_for(gynecologue).get(f"{URL}specialists/").status_code == 403
+    assert client_for(admin_a).get(f"{URL}specialists/").status_code == 403
+    assert client_for(patient_user).get(f"{URL}specialists/").status_code == 403

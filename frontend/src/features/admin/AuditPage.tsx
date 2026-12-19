@@ -4,7 +4,7 @@ import { api } from "../../api/endpoints";
 import { useDebounced, useQuery } from "../../api/hooks";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Pagination, SelectField, Skeleton, TextField } from "../../components/ui";
 import { formatDateTime } from "../../lib/format";
-import { AUDIT_OUTCOME } from "../../lib/labels";
+import { AUDIT_OUTCOME, ROLE_LABELS, describeAuditAction, labelOf } from "../../lib/labels";
 
 export function AuditPage() {
   const [action, setAction] = useState("");
@@ -71,9 +71,12 @@ export function AuditPage() {
                       <td className="whitespace-nowrap">{formatDateTime(log.occurred_at)}</td>
                       <td>
                         <p>{log.actor_email ?? "Anonyme"}</p>
-                        {log.actor_role && <p className="text-[12px] text-ink-muted">{log.actor_role}</p>}
+                        {log.actor_role && <p className="text-[12px] text-ink-muted">{labelOf(ROLE_LABELS, log.actor_role)}</p>}
                       </td>
-                      <td className="font-mono text-[12.5px]">{log.action}</td>
+                      <td>
+                        <p className="text-[13.5px]">{describeAuditAction(log.action)}</p>
+                        <p className="font-mono text-[11.5px] text-ink-muted">{log.action}</p>
+                      </td>
                       <td className="text-[12.5px]">
                         {log.resource_type || "—"}
                         {log.resource_id && <span className="block font-mono text-[11.5px] text-ink-muted">{log.resource_id}</span>}

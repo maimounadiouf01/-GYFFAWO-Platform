@@ -182,3 +182,11 @@ class CloseSerializer(serializers.Serializer):
 
 class AttachSerializer(serializers.Serializer):
     document = serializers.PrimaryKeyRelatedField(queryset=Document.objects.all())
+
+
+class SpecialistSerializer(serializers.Serializer):
+    """Identité professionnelle minimale d'un spécialiste sollicitable (sans coordonnées)."""
+
+    id = serializers.UUIDField(read_only=True)
+    first_name = serializers.CharField(read_only=True)
+    last_name = serializers.CharField(read_only=True)

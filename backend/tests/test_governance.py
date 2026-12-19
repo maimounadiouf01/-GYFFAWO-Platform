@@ -100,6 +100,19 @@ class TestDashboard:
         assert stats["usage"]["by_user"][0]["consultations"] == 1
         assert stats["record_completeness"] is None  # critères à définir cliniquement
 
+    def test_super_admin_stats_by_structure(self, client_for, sage_femme, super_admin, patient):
+        """Régression : les clés UUID de usage.by_structure provoquaient une erreur 500."""
+        sf = client_for(sage_femme)
+        cons = sf.post(
+            "/api/v1/care/consultations/",
+            {"patient": str(patient.id), "occurred_at": timezone.now().isoformat()},
+            format="json",
+        ).json()
+        sf.post(f"/api/v1/care/consultations/{cons['id']}/validate/", {"version": 1}, format="json")
+        r = client_for(super_admin).get("/api/v1/dashboard/stats/")
+        assert r.status_code == 200
+        assert r.json()["usage"]["by_structure"] == {str(sage_femme.structure_id): 1}
+
     def test_patient_and_specialist_have_no_dashboard(self, client_for, patient_user, gynecologue):
         assert client_for(patient_user).get("/api/v1/dashboard/stats/").status_code == 403
         assert client_for(gynecologue).get("/api/v1/dashboard/stats/").status_code == 403

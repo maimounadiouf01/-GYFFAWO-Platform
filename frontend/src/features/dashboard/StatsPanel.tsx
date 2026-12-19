@@ -13,6 +13,7 @@ import {
   TELE_STATUS,
 } from "../../lib/labels";
 import { useStructures } from "../shared/lookups";
+import { HorizontalBars } from "../../components/charts";
 
 function daysAgo(days: number) {
   const date = new Date();
@@ -21,28 +22,13 @@ function daysAgo(days: number) {
 }
 
 function Breakdown({ title, data, labels }: { title: string; data: Record<string, number>; labels: Record<string, string> }) {
-  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
-  const total = entries.reduce((sum, [, value]) => sum + value, 0);
+  const entries = Object.entries(data)
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, value]) => ({ key, label: labels[key] ?? key, value }));
   return (
     <div>
       <h3 className="mb-3 text-[13px] font-semibold tracking-wide text-ink-muted uppercase">{title}</h3>
-      {entries.length === 0 ? (
-        <p className="text-[13.5px] text-ink-muted">Aucune donnée sur la période.</p>
-      ) : (
-        <ul className="space-y-2.5">
-          {entries.map(([key, value]) => (
-            <li key={key}>
-              <div className="mb-1 flex justify-between text-[13.5px]">
-                <span>{labels[key] ?? key}</span>
-                <span className="font-semibold tabular">{value}</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-canvas">
-                <div className="h-full rounded-full bg-brand-500" style={{ width: `${total ? (value / total) * 100 : 0}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <HorizontalBars data={entries} emptyText="Aucune donnée sur la période." />
     </div>
   );
 }
@@ -152,9 +138,6 @@ export function StatsPanel({ allowStructureFilter = false }: { allowStructureFil
               </div>
             </Card>
           )}
-          <p className="text-[12.5px] text-ink-muted">
-            La complétude des dossiers n'est pas encore calculée : les critères doivent être définis par l'équipe médicale.
-          </p>
         </>
       )}
     </div>

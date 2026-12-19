@@ -230,3 +230,76 @@ export function labelOf<K extends string>(map: Record<K, string>, key: string | 
 export function optionsOf<K extends string>(map: Record<K, string>): [K, string][] {
   return Object.entries(map) as [K, string][];
 }
+
+// --- Journal d'audit : libellés lisibles -------------------------------------
+
+const AUDIT_ENTITY_LABELS: Record<string, string> = {
+  auth: "Authentification",
+  account: "Compte",
+  user: "Compte",
+  structure: "Structure",
+  patient: "Dossier patiente",
+  medical_profile: "Profil médical",
+  antecedent: "Antécédent",
+  pregnancy: "Grossesse",
+  consultation: "Consultation",
+  vital_signs: "Constantes",
+  exam_result: "Examen",
+  prescription: "Prescription",
+  care_instruction: "Consigne",
+  alert: "Alerte",
+  referral: "Orientation",
+  document: "Document",
+  appointment: "Rendez-vous",
+  teleexpertise_request: "Téléexpertise",
+  self_report: "Déclaration patiente",
+  portal: "Espace patiente",
+  sync: "Synchronisation",
+  audit: "Journal d'audit",
+};
+
+const AUDIT_VERB_LABELS: Record<string, string> = {
+  login: "connexion",
+  logout: "déconnexion",
+  lockout: "verrouillage après échecs",
+  password_change: "changement de mot de passe",
+  register: "inscription",
+  create: "création",
+  update: "modification",
+  read: "consultation",
+  list: "liste consultée",
+  history: "historique consulté",
+  void: "annulation (saisie erronée)",
+  access: "accès refusé",
+  activate: "activation",
+  deactivate: "désactivation",
+  validate: "validation",
+  submit: "soumission",
+  accept: "prise en charge",
+  answer: "avis rendu",
+  close: "clôture",
+  cancel: "annulation",
+  attach: "pièce jointe ajoutée",
+  info_request: "compléments demandés",
+  info_response: "compléments fournis",
+  regenerate_summary: "résumé régénéré",
+  acknowledge: "prise en compte",
+  resolve: "résolution",
+  review: "lecture",
+  download: "téléchargement",
+  link: "liaison du compte",
+  consent: "consentement enregistré",
+  push: "envoi hors ligne",
+  pull: "réception hors ligne",
+  issue: "code de liaison généré",
+  grant: "accès d'urgence ouvert",
+  revoke: "accès d'urgence révoqué",
+};
+
+/** « teleexpertise_request.accept » → « Téléexpertise · prise en charge ». */
+export function describeAuditAction(action: string): string {
+  const parts = action.split(".");
+  const entity = AUDIT_ENTITY_LABELS[parts[0]] ?? parts[0];
+  const verb = parts.length > 1 ? AUDIT_VERB_LABELS[parts[parts.length - 1]] ?? parts.slice(1).join(" ") : "";
+  return verb ? `${entity} · ${verb}` : entity;
+}

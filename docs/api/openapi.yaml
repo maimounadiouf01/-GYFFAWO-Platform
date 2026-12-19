@@ -4251,6 +4251,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeleexpertiseRequest'
           description: ''
+  /api/v1/teleexpertise/requests/specialists/:
+    get:
+      operationId: teleexpertise_requests_specialists_list
+      description: |-
+        Spécialistes actifs pouvant être sollicités nommément (demandeurs uniquement).
+        Identité professionnelle minimale : ni e-mail, ni téléphone.
+      tags:
+      - teleexpertise
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Specialist'
+          description: ''
   /api/v1/users/:
     get:
       operationId: users_list
@@ -8007,6 +8026,25 @@ components:
         * `manual` - Signalée par un professionnel
         * `protocol` - Règle d'un protocole validé (réservé)
         * `ai_suggestion` - Suggestion de l'assistant IA (réservé)
+    Specialist:
+      type: object
+      description: Identité professionnelle minimale d'un spécialiste sollicitable
+        (sans coordonnées).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+      required:
+      - first_name
+      - id
+      - last_name
     Structure:
       type: object
       properties:

@@ -147,3 +147,12 @@ export function dateOrNull(value: FormDataEntryValue | null | undefined): string
   const text = textOf(value);
   return text === "" ? null : text;
 }
+
+/** Date des dernières règles déduite du terme prévu (règle de Naegele : terme − 280 jours). */
+export function lmpFromDueDate(dueDate: string | null | undefined): string | null {
+  if (!dueDate) return null;
+  const due = parseDateOnly(dueDate);
+  if (Number.isNaN(due.getTime())) return null;
+  const lmp = new Date(due.getFullYear(), due.getMonth(), due.getDate() - 280);
+  return `${lmp.getFullYear()}-${String(lmp.getMonth() + 1).padStart(2, "0")}-${String(lmp.getDate()).padStart(2, "0")}`;
+}
