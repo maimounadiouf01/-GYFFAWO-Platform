@@ -1,0 +1,603 @@
+/**
+ * Détail d'une demande de téléexpertise. Les actions proposées suivent exactement les
+ * états autorisés par le backend (teleexpertise/services.py) :
+ *  - brouillon : modifier (PATCH), régénérer le résumé, joindre un document, soumettre
+ *    (relecture attestée), annuler ;
+ *  - soumise : accepter (spécialiste), annuler (demandeur) ;
+ *  - accepted / info_requested / answered : messages, demande de compléments (spécialiste,
+ *    accepted|answered), compléments (demandeur), avis (spécialiste) ;
+ *  - answered : clôture avec décision finale (demandeur).
+ */
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api } from "../../api/endpoints";
+import { isApiError } from "../../api/client";
+import { invalidate, useAction, useQuery } from "../../api/hooks";
+import { isPoolItem, type OpinionRecommendation, type TeleMessageKind, type TeleRequest } from "../../api/types";
+import { useUser } from "../../auth/AuthContext";
+import { Badge, Button, Card, CardHeader, Checkbox, ConfirmDialog, DescriptionList, EmptyState, ErrorState, FormActions, FormError, FormGrid, Modal, Notice, PageHeader, SelectField, Skeleton, TextArea, TextField, useToast } from "../../components/ui";
+import { formatDate, formatDateTime, fullName } from "../../lib/format";
+import {
+  ALERT_SEVERITY,
+  ANTECEDENT_LABELS,
+  BLOOD_GROUP_LABELS,
+  CONSULTATION_KIND_LABELS,
+  DOCUMENT_CATEGORY_LABELS,
+  OPINION_LABELS,
+  RHESUS_LABELS,
+  ROLE_SHORT,
+  TELE_MESSAGE_LABELS,
+  TELE_MODE_LABELS,
+  TELE_PRIORITY,
+  TELE_STATUS,
+  optionsOf,
+} from "../../lib/labels";
+import { isFieldClinician, isSpecialist } from "../../lib/roles";
+import { usePatients, useStructures } from "../shared/lookups";
+
+/**
+ * Pièces jointes désactivées : anomalie backend constatée (docs/06-audit-frontend.md §7).
+ * Après `POST …/attachments/`, toute transition (soumettre, régénérer, annuler, clôturer…)
+ * renvoie une 500 (`Object of type Document is not JSON serializable` dans
+ * core/records.transition) : la demande serait bloquée définitivement. À réactiver dès
+ * la correction côté backend.
+ */
+const ATTACHMENTS_ENABLED = false;
+
+type Summary = Record<string, unknown>;
+const asList = (value: unknown) => (Array.isArray(value) ? (value as Record<string, unknown>[]) : []);
+const asObject = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+const text = (value: unknown) => (value === null || value === undefined || value === "" ? "—" : String(value));
+
+/** Résumé clinique structuré généré par le backend (teleexpertise/summary.py). */
+function ClinicalSummary({ summary }: { summary: Summary }) {
+  const patient = asObject(summary.patient);
+  const profile = asObject(summary.medical_profile);
+  const pregnancy = asObject(summary.pregnancy);
+  const vitals = asList(summary.vital_signs)[0];
+  return (
+    <div className="space-y-4 text-[14px]">
+      <DescriptionList
+        cols={2}
+        items={[
+          { label: "Dossier", value: `${text(patient?.record_number)} · ${patient?.age_years ? `${patient.age_years} ans` : "âge inconnu"}` },
+          { label: "Groupe / rhésus", value: profile ? `${BLOOD_GROUP_LABELS[profile.blood_group as keyof typeof BLOOD_GROUP_LABELS] ?? "—"} ${RHESUS_LABELS[profile.rhesus as keyof typeof RHESUS_LABELS] ?? ""}` : "—" },
+          { label: "Allergies", value: text(profile?.allergies) },
+          { label: "Pathologies chroniques", value: text(profile?.chronic_conditions) },
+          { label: "Grossesse en cours", value: pregnancy ? `DDR ${formatDate(pregnancy.last_menstrual_period as string)} · terme ${formatDate(pregnancy.estimated_due_date as string)} · G${text(pregnancy.gravidity)} P${text(pregnancy.parity)}` : "Non" },
+          {
+            label: "Dernières constantes",
+            value: vitals
+              ? `${formatDateTime(vitals.measured_at as string)} · TA ${text(vitals.systolic_bp)}/${text(vitals.diastolic_bp)} · pouls ${text(vitals.pulse)} · T ${text(vitals.temperature_c)} °C · BCF ${text(vitals.fetal_heart_rate)}`
+              : "—",
+          },
+        ]}
+      />
+      {asList(summary.antecedents).length > 0 && (
+        <p>
+          <span className="text-ink-muted">Antécédents : </span>
+          {asList(summary.antecedents)
+            .map((item) => `${ANTECEDENT_LABELS[item.category as keyof typeof ANTECEDENT_LABELS] ?? item.category} : ${item.label}`)
+            .join(" · ")}
+        </p>
+      )}
+      {asList(summary.recent_consultations).length > 0 && (
+        <div>
+          <p className="text-ink-muted">Consultations récentes :</p>
+          <ul className="list-disc pl-5">
+            {asList(summary.recent_consultations).map((item) => (
+              <li key={String(item.id)}>
+                {formatDate(item.occurred_at as string)} · {CONSULTATION_KIND_LABELS[item.kind as keyof typeof CONSULTATION_KIND_LABELS] ?? text(item.kind)} · {text(item.assessment || item.reason)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {asList(summary.exams).length > 0 && (
+        <p>
+          <span className="text-ink-muted">Examens : </span>
+          {asList(summary.exams).map((item) => `${item.name} (${formatDate(item.performed_on as string)}) : ${text(item.result)}`).join(" · ")}
+        </p>
+      )}
+      {asList(summary.treatments).length > 0 && (
+        <p>
+          <span className="text-ink-muted">Traitements : </span>
+          {asList(summary.treatments).map((item) => `${item.medication} ${text(item.dosage)}`).join(" · ")}
+        </p>
+      )}
+      {asList(summary.alerts).length > 0 && (
+        <p>
+          <span className="text-ink-muted">Alertes ouvertes : </span>
+          {asList(summary.alerts).map((item) => `${ALERT_SEVERITY[item.severity as keyof typeof ALERT_SEVERITY]?.label ?? ""} ${item.title}`).join(" · ")}
+        </p>
+      )}
+      {Boolean(summary.requester_notes) && (
+        <Notice tone="neutral" title="Notes du demandeur">
+          <span className="whitespace-pre-line">{String(summary.requester_notes)}</span>
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+function EditDraftModal({ request, onClose }: { request: TeleRequest; onClose: () => void }) {
+  const toast = useToast();
+  const action = useAction((changes: Parameters<typeof api.tele.update>[1]) => api.tele.update(request, changes), {
+    invalidates: ["tele", `tele:${request.id}`],
+    onSuccess: () => {
+      toast("Brouillon mis à jour.", "success");
+      onClose();
+    },
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const notes = String(data.get("notes") ?? "").trim();
+    const changes: Parameters<typeof api.tele.update>[1] = {
+      reason: String(data.get("reason") ?? "").trim(),
+      question: String(data.get("question") ?? "").trim(),
+      priority: String(data.get("priority")) as TeleRequest["priority"],
+      mode: String(data.get("mode")) as TeleRequest["mode"],
+    };
+    if (notes !== String(request.clinical_summary.requester_notes ?? "")) {
+      changes.clinical_summary = { ...request.clinical_summary, requester_notes: notes };
+    }
+    void action.run(changes);
+  }
+  return (
+    <Modal open onClose={onClose} size="lg" title="Modifier le brouillon">
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <FormGrid>
+          <SelectField label="Mode" name="mode" defaultValue={request.mode} options={optionsOf(TELE_MODE_LABELS)} />
+          <SelectField label="Urgence" name="priority" defaultValue={request.priority} options={Object.entries(TELE_PRIORITY).map(([key, value]) => [key, value.label])} />
+          <TextField label="Motif" name="reason" required defaultValue={request.reason} className="sm:col-span-2" error={action.fieldErrors.reason} />
+          <TextArea label="Question" name="question" required rows={4} defaultValue={request.question} className="sm:col-span-2" error={action.fieldErrors.question} />
+          <TextArea
+            label="Notes complémentaires pour le spécialiste"
+            name="notes"
+            rows={4}
+            defaultValue={String(request.clinical_summary.requester_notes ?? "")}
+            hint="Ajoutées au résumé clinique. Le résumé devra être relu à nouveau avant soumission."
+            className="sm:col-span-2"
+          />
+        </FormGrid>
+        <FormError message={action.error} />
+        <FormActions>
+          <Button onClick={onClose}>Annuler</Button>
+          <Button type="submit" variant="primary" loading={action.busy}>
+            Enregistrer
+          </Button>
+        </FormActions>
+      </form>
+    </Modal>
+  );
+}
+
+function AttachModal({ request, onClose }: { request: TeleRequest; onClose: () => void }) {
+  const toast = useToast();
+  const docs = useQuery(() => api.documents.list({ patient: request.patient }), [request.patient]);
+  const [selected, setSelected] = useState("");
+  const action = useAction(() => api.tele.attach(request.id, selected), {
+    invalidates: [`tele:${request.id}`],
+    onSuccess: () => {
+      toast("Document joint.", "success");
+      onClose();
+    },
+  });
+  const options = (docs.data?.results ?? [])
+    .filter((doc) => doc.status !== "entered_in_error" && !request.attachments.includes(doc.id))
+    .map((doc) => [doc.id, `${doc.title} · ${DOCUMENT_CATEGORY_LABELS[doc.category]} · ${formatDate(doc.created_at)}`] as [string, string]);
+  return (
+    <Modal open onClose={onClose} title="Joindre un document du dossier" description="Pour ajouter un nouveau fichier, téléversez-le d'abord dans l'onglet Documents du dossier.">
+      {docs.error ? (
+        <ErrorState error={docs.error} onRetry={docs.reload} />
+      ) : !docs.data ? (
+        <Skeleton />
+      ) : options.length === 0 ? (
+        <EmptyState compact icon="file" title="Aucun document disponible" action={<Link className="ui-btn ui-btn-secondary" to={`/patientes/${request.patient}?onglet=documents`}>Ouvrir les documents</Link>} />
+      ) : (
+        <div className="space-y-5">
+          <SelectField label="Document" value={selected} onChange={(event) => setSelected(event.target.value)} placeholder="Choisir" options={options} />
+          <FormError message={action.error} />
+          <FormActions>
+            <Button onClick={onClose}>Annuler</Button>
+            <Button variant="primary" disabled={!selected} loading={action.busy} onClick={() => void action.run()}>
+              Joindre
+            </Button>
+          </FormActions>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function OpinionModal({ request, onClose }: { request: TeleRequest; onClose: () => void }) {
+  const toast = useToast();
+  const { structures } = useStructures();
+  const [recommendation, setRecommendation] = useState<OpinionRecommendation>("conduct");
+  const action = useAction((body: Parameters<typeof api.tele.giveOpinion>[1]) => api.tele.giveOpinion(request.id, body), {
+    invalidates: ["tele", `tele:${request.id}`],
+    onSuccess: () => {
+      toast("Avis transmis au demandeur.", "success");
+      onClose();
+    },
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void action.run({
+      opinion: String(data.get("opinion") ?? "").trim(),
+      recommendation,
+      recommended_structure: recommendation === "referral" ? String(data.get("recommended_structure") ?? "") || null : null,
+    });
+  }
+  return (
+    <Modal open onClose={onClose} size="lg" title="Rendre un avis">
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <FormGrid cols={1}>
+          <SelectField label="Recommandation" value={recommendation} onChange={(event) => setRecommendation(event.target.value as OpinionRecommendation)} options={optionsOf(OPINION_LABELS)} />
+          {recommendation === "referral" && (
+            <SelectField label="Structure recommandée" name="recommended_structure" placeholder="Non précisée" options={structures.map((item) => [item.id, item.name])} optional error={action.fieldErrors.recommended_structure} />
+          )}
+          <TextArea label="Avis détaillé" name="opinion" required rows={7} error={action.fieldErrors.opinion} />
+        </FormGrid>
+        <FormError message={action.error} />
+        <FormActions>
+          <Button onClick={onClose}>Annuler</Button>
+          <Button type="submit" variant="primary" loading={action.busy}>
+            Transmettre l'avis
+          </Button>
+        </FormActions>
+      </form>
+    </Modal>
+  );
+}
+
+function Conversation({ request, isRequester, isAssigned }: { request: TeleRequest; isRequester: boolean; isAssigned: boolean }) {
+  const toast = useToast();
+  const messages = useQuery(() => api.tele.messages(request.id), [request.id], { tags: [`tele:${request.id}`] });
+  const [body, setBody] = useState("");
+  const open = ["accepted", "info_requested", "answered"].includes(request.status);
+  const kinds: [TeleMessageKind, string][] = [["message", TELE_MESSAGE_LABELS.message]];
+  if (isAssigned && (request.status === "accepted" || request.status === "answered")) kinds.push(["info_request", TELE_MESSAGE_LABELS.info_request]);
+  if (isRequester && request.status === "info_requested") kinds.unshift(["info_response", TELE_MESSAGE_LABELS.info_response]);
+  const [kind, setKind] = useState<TeleMessageKind>(kinds[0][0]);
+  const effectiveKind = kinds.some(([value]) => value === kind) ? kind : kinds[0][0];
+  const send = useAction(() => api.tele.sendMessage(request.id, { kind: effectiveKind, body: body.trim() }), {
+    invalidates: ["tele", `tele:${request.id}`],
+    onSuccess: () => {
+      setBody("");
+      toast("Message envoyé.", "success");
+    },
+  });
+  return (
+    <Card>
+      <CardHeader title="Échanges" icon="message" />
+      {messages.error ? (
+        <ErrorState error={messages.error} onRetry={messages.reload} />
+      ) : !messages.data ? (
+        <Skeleton />
+      ) : messages.data.length === 0 ? (
+        <p className="text-[13.5px] text-ink-muted">Aucun message.</p>
+      ) : (
+        <ul className="space-y-3">
+          {messages.data.map((message) => {
+            const mine = isSpecialist(message.author_role) === isAssigned;
+            return (
+              <li key={message.id} className={`max-w-[85%] rounded-[14px] px-4 py-3 ${mine ? "ml-auto bg-brand-50" : "bg-surface-soft"}`}>
+                <p className="text-[12px] font-semibold text-ink-muted">
+                  {ROLE_SHORT[message.author_role]} · {formatDateTime(message.created_at)}
+                  {message.kind !== "message" && (
+                    <>
+                      {" "}
+                      <Badge tone={message.kind === "info_request" ? "warning" : "info"}>{TELE_MESSAGE_LABELS[message.kind]}</Badge>
+                    </>
+                  )}
+                </p>
+                <p className="mt-1 whitespace-pre-line text-[14px]">{message.body}</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {open && (isRequester || isAssigned) ? (
+        <form
+          className="mt-4 space-y-3 border-t border-line pt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (body.trim()) void send.run();
+          }}
+        >
+          {kinds.length > 1 && <SelectField label="Type" value={effectiveKind} onChange={(event) => setKind(event.target.value as TeleMessageKind)} options={kinds} />}
+          <TextArea label="Message" value={body} onChange={(event) => setBody(event.target.value)} rows={3} required error={send.fieldErrors.body} />
+          <FormError message={send.error} />
+          <FormActions>
+            <Button type="submit" variant="primary" icon="send" loading={send.busy} disabled={!body.trim()}>
+              Envoyer
+            </Button>
+          </FormActions>
+        </form>
+      ) : (
+        <p className="mt-3 text-[12.5px] text-ink-muted">Les échanges sont ouverts une fois la demande prise en charge, jusqu'à sa clôture.</p>
+      )}
+    </Card>
+  );
+}
+
+export function TeleDetailPage() {
+  const { requestId = "" } = useParams();
+  const user = useUser();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const query = useQuery(() => api.tele.get(requestId), [requestId], { tags: [`tele:${requestId}`] });
+  const item = query.data;
+  const full = item && !isPoolItem(item) ? item : null;
+  const opinions = useQuery(() => api.tele.opinions(requestId), [requestId], { tags: [`tele:${requestId}`], enabled: Boolean(full) });
+  const names = usePatients([full?.patient]);
+  const [modal, setModal] = useState<"edit" | "attach" | "opinion" | "submit" | "cancel" | "close" | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [finalDecision, setFinalDecision] = useState("");
+
+  const isRequester = Boolean(full && isFieldClinician(user.role) && user.structure_id === full.requester_structure_id);
+  const isAssigned = Boolean(full && full.specialist === user.id);
+  const tags = ["tele", `tele:${requestId}`];
+  const done = (message: string) => () => {
+    setModal(null);
+    toast(message, "success");
+  };
+
+  const regenerate = useAction(() => api.tele.regenerateSummary(requestId), { invalidates: tags, onSuccess: () => toast("Résumé régénéré depuis le dossier.", "success") });
+  const submit = useAction(() => api.tele.submit(full!), { invalidates: tags, onSuccess: done("Demande soumise aux spécialistes.") });
+  const accept = useAction(() => api.tele.accept(requestId), {
+    invalidates: tags,
+    onSuccess: (accepted) => {
+      invalidate("patients", `record:${accepted.patient}`);
+      toast("Demande prise en charge : le dossier est accessible en lecture.", "success");
+    },
+  });
+  const cancel = useAction(() => api.tele.cancel(requestId), { invalidates: tags, onSuccess: done("Demande annulée.") });
+  const close = useAction(() => api.tele.close(requestId, finalDecision.trim()), { invalidates: tags, onSuccess: done("Demande clôturée.") });
+
+  if (query.error) {
+    const status = isApiError(query.error) ? query.error.status : 0;
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Demande d'avis" back={{ to: "/teleexpertise", label: "Téléexpertise" }} />
+        {status === 404 || status === 403 ? <EmptyState icon="lock" title="Demande introuvable ou non accessible" /> : <ErrorState error={query.error} onRetry={query.reload} />}
+      </div>
+    );
+  }
+  if (!item) {
+    return (
+      <Card>
+        <Skeleton lines={8} />
+      </Card>
+    );
+  }
+
+  const patientName = full ? fullName(names[full.patient] ?? undefined) : "";
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        back={{ to: "/teleexpertise", label: "Téléexpertise" }}
+        eyebrow={`${TELE_MODE_LABELS[item.mode]} · ${TELE_PRIORITY[item.priority].label}`}
+        title={item.reason}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge tone={TELE_STATUS[item.status].tone}>{TELE_STATUS[item.status].label}</Badge>
+            {item.submitted_at && <span>Soumise le {formatDateTime(item.submitted_at)}</span>}
+            {isPoolItem(item) && <span>· {item.requester_structure_name}</span>}
+          </span>
+        }
+        actions={
+          <>
+            {full && (
+              <Link to={`/patientes/${full.patient}`} className="ui-btn ui-btn-secondary">
+                Dossier {patientName && `de ${patientName}`}
+              </Link>
+            )}
+            {isSpecialist(user.role) && item.status === "submitted" && (
+              <Button variant="primary" icon="check" loading={accept.busy} onClick={() => void accept.run()}>
+                Prendre en charge
+              </Button>
+            )}
+          </>
+        }
+      />
+      {accept.error && <Notice tone="danger">{accept.error}</Notice>}
+
+      {isPoolItem(item) ? (
+        <Notice tone="info" title="Demande en attente de prise en charge">
+          En la prenant en charge, vous accédez au résumé clinique, aux échanges et au dossier de la patiente (lecture seule).
+        </Notice>
+      ) : (
+        full && (
+          <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+            <div className="space-y-5">
+              <Card>
+                <CardHeader
+                  title="Question"
+                  icon="stethoscope"
+                  actions={
+                    isRequester &&
+                    full.status === "draft" && (
+                      <Button size="sm" icon="edit" onClick={() => setModal("edit")}>
+                        Modifier
+                      </Button>
+                    )
+                  }
+                />
+                <p className="whitespace-pre-line text-[15px]">{full.question || "—"}</p>
+              </Card>
+              <Card>
+                <CardHeader
+                  title="Résumé clinique"
+                  subtitle={
+                    full.summary_validated_at
+                      ? `Relu et validé le ${formatDateTime(full.summary_validated_at)}`
+                      : full.summary_generated_at
+                        ? `Généré depuis le dossier le ${formatDateTime(full.summary_generated_at)} · à relire avant soumission`
+                        : undefined
+                  }
+                  icon="clipboard"
+                  actions={
+                    isRequester &&
+                    full.status === "draft" && (
+                      <Button size="sm" variant="ghost" icon="refresh" loading={regenerate.busy} onClick={() => void regenerate.run()}>
+                        Régénérer
+                      </Button>
+                    )
+                  }
+                />
+                {regenerate.error && <FormError message={regenerate.error} />}
+                {Object.keys(full.clinical_summary).length ? <ClinicalSummary summary={full.clinical_summary} /> : <p className="text-ink-muted">Résumé vide.</p>}
+                {full.status === "draft" && isRequester && (
+                  <p className="mt-3 text-[12.5px] text-ink-muted">« Régénérer » remplace le résumé (y compris vos notes) par les données actuelles du dossier.</p>
+                )}
+              </Card>
+              <Conversation request={full} isRequester={isRequester} isAssigned={isAssigned} />
+            </div>
+
+            <div className="space-y-5">
+              {isRequester && (
+                <Card>
+                  <CardHeader title="Actions" icon="list" />
+                  <div className="flex flex-col gap-2">
+                    {full.status === "draft" && (
+                      <Button variant="primary" icon="send" onClick={() => setModal("submit")}>
+                        Relire et soumettre
+                      </Button>
+                    )}
+                    {["draft", "accepted", "info_requested"].includes(full.status) &&
+                      (ATTACHMENTS_ENABLED ? (
+                        <Button icon="file" onClick={() => setModal("attach")}>
+                          Joindre un document
+                        </Button>
+                      ) : (
+                        <p className="rounded-[10px] bg-surface-soft p-3 text-[12.5px] text-ink-muted">
+                          Pièces jointes momentanément désactivées (anomalie serveur en cours de correction). Le spécialiste consulte les documents depuis le dossier de la
+                          patiente après prise en charge.
+                        </p>
+                      ))}
+                    {full.status === "answered" && (
+                      <Button variant="primary" icon="check" onClick={() => setModal("close")}>
+                        Clôturer avec la décision finale
+                      </Button>
+                    )}
+                    {(full.status === "draft" || full.status === "submitted") && (
+                      <Button variant="ghost" icon="x" onClick={() => setModal("cancel")}>
+                        Annuler la demande
+                      </Button>
+                    )}
+                    {["closed", "cancelled"].includes(full.status) && <p className="text-[13.5px] text-ink-muted">Demande terminée.</p>}
+                    {full.status === "submitted" && <p className="text-[13.5px] text-ink-muted">En attente de prise en charge par un spécialiste.</p>}
+                  </div>
+                </Card>
+              )}
+              {isAssigned && ["accepted", "info_requested", "answered"].includes(full.status) && (
+                <Card>
+                  <CardHeader title="Votre avis" icon="stethoscope" />
+                  <Button variant="primary" icon="edit" className="w-full" onClick={() => setModal("opinion")}>
+                    {full.status === "answered" ? "Compléter l'avis" : "Rendre un avis"}
+                  </Button>
+                </Card>
+              )}
+              <Card>
+                <CardHeader title="Avis du spécialiste" icon="sparkle" />
+                {opinions.error ? (
+                  <ErrorState error={opinions.error} onRetry={opinions.reload} />
+                ) : !opinions.data ? (
+                  <Skeleton />
+                ) : opinions.data.length === 0 ? (
+                  <p className="text-[13.5px] text-ink-muted">Aucun avis pour le moment.</p>
+                ) : (
+                  <ul className="space-y-4">
+                    {opinions.data.map((opinion) => (
+                      <li key={opinion.id}>
+                        <p className="text-[12.5px] font-semibold text-ink-muted">{formatDateTime(opinion.created_at)}</p>
+                        <Badge tone="accent">{OPINION_LABELS[opinion.recommendation]}</Badge>
+                        <p className="mt-1 whitespace-pre-line text-[14px]">{opinion.opinion}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+              <Card>
+                <CardHeader title="Suivi" icon="clock" />
+                <DescriptionList
+                  items={[
+                    { label: "Créée", value: formatDateTime(full.created_at) },
+                    { label: "Soumise", value: formatDateTime(full.submitted_at) },
+                    { label: "Prise en charge", value: formatDateTime(full.accepted_at) },
+                    { label: "Avis rendu", value: formatDateTime(full.answered_at) },
+                    { label: "Clôturée", value: formatDateTime(full.closed_at) },
+                    { label: "Documents joints", value: String(full.attachments.length) },
+                  ]}
+                />
+                {full.final_decision && (
+                  <Notice tone="success" title="Décision finale">
+                    <span className="whitespace-pre-line">{full.final_decision}</span>
+                  </Notice>
+                )}
+              </Card>
+            </div>
+          </div>
+        )
+      )}
+
+      {full && modal === "edit" && <EditDraftModal request={full} onClose={() => setModal(null)} />}
+      {full && modal === "attach" && <AttachModal request={full} onClose={() => setModal(null)} />}
+      {full && modal === "opinion" && <OpinionModal request={full} onClose={() => setModal(null)} />}
+      {full && (
+        <Modal
+          open={modal === "submit"}
+          onClose={() => setModal(null)}
+          title="Soumettre la demande"
+          footer={
+            <>
+              <Button onClick={() => setModal(null)}>Retour</Button>
+              <Button variant="primary" icon="send" disabled={!reviewed} loading={submit.busy} onClick={() => void submit.run()}>
+                Soumettre
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <p className="text-[14px]">Le résumé clinique sera transmis tel quel aux gynécologues du réseau.</p>
+            <Checkbox checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} label="J'ai relu le résumé clinique et je le valide." />
+            <FormError message={submit.error} />
+          </div>
+        </Modal>
+      )}
+      <ConfirmDialog
+        open={modal === "cancel"}
+        title="Annuler la demande"
+        message="La demande ne sera plus proposée aux spécialistes."
+        confirmLabel="Annuler la demande"
+        tone="danger"
+        busy={cancel.busy}
+        error={cancel.error}
+        onConfirm={() => void cancel.run()}
+        onClose={() => setModal(null)}
+      />
+      <Modal
+        open={modal === "close"}
+        onClose={() => setModal(null)}
+        title="Clôturer la demande"
+        description="La décision finale est intégrée au dossier de la patiente."
+        footer={
+          <>
+            <Button onClick={() => setModal(null)}>Retour</Button>
+            <Button variant="primary" disabled={!finalDecision.trim()} loading={close.busy} onClick={() => void close.run()}>
+              Clôturer
+            </Button>
+          </>
+        }
+      >
+        <TextArea label="Décision finale" value={finalDecision} onChange={(event) => setFinalDecision(event.target.value)} rows={5} required error={close.fieldErrors.final_decision} />
+        <FormError message={close.error} />
+      </Modal>
+      {!full && !isPoolItem(item) && <Button onClick={() => navigate("/teleexpertise")}>Retour</Button>}
+    </div>
+  );
+}

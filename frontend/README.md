@@ -1,55 +1,65 @@
 # Frontend GYFFAWO
 
-Interface développée avec React, TypeScript, Vite et Tailwind CSS.
+React 19, TypeScript, Vite et Tailwind CSS 4. Les routes et les contrats d'API suivent le backend, qui fait foi (`../docs/api/openapi.yaml`).
 
 ## 1. Prérequis
 
-- Node.js
-- npm
-- Backend GYFFAWO configuré et accessible sur le port 8000.
+- Node.js 20 ou plus récent, et npm.
+- Le backend GYFFAWO accessible sur `http://localhost:8000`, via le proxy Vite. Pour une autre adresse, définir la variable `VITE_API_URL`.
 
-## 2. Installation
+## 2. Commandes
 
 Depuis le dossier `frontend` :
 
 ```bash
 npm install
+npm run dev        # http://localhost:5173
+npm run typecheck  # TypeScript strict
+npm test           # tests unitaires (Vitest)
+npm run build      # vérification des types puis compilation vers dist/
 ```
 
-## 3. Lancement en développement
+> Sous Windows, lance `npm test` depuis un chemin qui commence par `C:\` en majuscule. Avec `c:\` en minuscule, Vitest charge deux copies de lui-même et les suites échouent avec « Cannot read properties of undefined (reading 'config') ».
 
-```bash
-npm run dev
-```
+## 3. Organisation
 
-Interface accessible à l'adresse : http://localhost:5173
+| Dossier | Rôle |
+|---|---|
+| `src/api/` | Client HTTP, types issus des serializers, catalogue des routes (`endpoints.ts`), hooks `useQuery` et `useAction` |
+| `src/auth/` | Session : jeton en mémoire, renouvellement par cookie HttpOnly |
+| `src/offline/` | Coffre chiffré IndexedDB et file de synchronisation (`/sync/push/`) |
+| `src/components/` | Icônes et composants d'interface (boutons, formulaires, fenêtres, tableaux, notifications…) |
+| `src/lib/` | Dates, libellés français, règles de rôles, identifiants UUID |
+| `src/app/` | Routage protégé par rôle, coquille, navigation |
+| `src/features/` | Écrans par espace : patients, care, tele, appointments, portal, admin, dashboard, notifications, profile, offline |
+| `src/styles/index.css` | Thème et classes de composants |
 
-Le backend doit être démarré séparément. Le proxy API est configuré dans Vite.
+Règles :
 
-## 4. Compilation
+- Chaque appel passe par `src/api/endpoints.ts`, qui ne contient que des routes existantes du backend.
+- Aucune donnée fictive : un écran sans données affiche un état vide, et une erreur de l'API s'affiche telle quelle.
 
-```bash
-npm run build
-```
+## 4. Travail hors ligne (sage-femme, infirmier·ère)
 
-Les fichiers de production sont générés dans `dist/`.
+- **Activation** : un code PIN de 6 à 12 chiffres crée un coffre local chiffré en AES-GCM 256 bits. La clé est dérivée du PIN par PBKDF2-SHA-256, avec 310 000 itérations, et n'est jamais enregistrée.
+- **Ce qui marche hors ligne** :
+  - la création de patientes et de saisies cliniques, mises en file puis envoyées au retour du réseau ;
+  - la lecture des écrans déjà consultés pendant que le coffre était déverrouillé.
+- **Ce qui ne marche pas hors ligne** : les modifications de fiches existantes, la validation, les documents, la téléexpertise, les rendez-vous et l'administration.
+- **Protections** :
+  - verrouillage automatique après 5 minutes ;
+  - effacement après 5 PIN erronés ;
+  - à la déconnexion, effacement si la file est vide.
 
-## 5. Organisation du frontend
+Détails : `../docs/04-hors-ligne-synchronisation.md` et `../docs/06-audit-frontend.md`.
 
-- `src/api.ts` : client API et types.
-- `src/main.tsx` : écrans et composants.
-- `src/index.css` : styles et design.
-- `public/` : ressources statiques.
+## 5. Sécurité
 
-## 6. Documentation technique
+- Le jeton d'accès reste en mémoire ; rien n'est écrit dans localStorage ni sessionStorage.
+- Aucune ressource tierce n'est chargée (polices système).
+- Les contrôles de rôle de l'interface ne servent qu'au confort d'usage : le backend décide seul, et ses refus sont affichés tels quels.
 
-- `../docs/05-guide-frontend.md` : guide d'intégration, authentification, rôles et endpoints.
-- `../docs/04-hors-ligne-synchronisation.md` : fonctionnement de la synchronisation.
-- `../docs/api/openapi.yaml` : contrat API.
+## 6. Documentation
 
-## 7. Sécurité
-
-- Les jetons d'accès restent en mémoire.
-- Le renouvellement de session utilise un cookie HttpOnly.
-- Les requêtes d'authentification utilisent `credentials: "include"`.
-- Aucune donnée médicale ne doit être exposée dans les journaux ou outils d'analyse.
+- `../docs/06-audit-frontend.md` : audit, correspondance des routes, anomalies, tests.
+- `../docs/05-guide-frontend.md` : guide d'intégration.
