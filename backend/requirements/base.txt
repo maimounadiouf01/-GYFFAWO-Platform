@@ -3,6 +3,8 @@
 Django==5.2.20
 djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
+# Signature RS256 des jetons de séance vidéo JaaS (téléassistance).
+cryptography==51.0.1
 drf-spectacular==0.30.0
 django-cors-headers==4.9.0
 django-environ==0.14.0

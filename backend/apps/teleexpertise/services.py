@@ -1,5 +1,7 @@
 """Cas d'usage de la téléexpertise (machine à états explicite, tracée)."""
 
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -247,3 +249,100 @@ def cancel(obj: R, *, user, http_request=None) -> R:
         request=http_request,
     )
     return obj
+
+
+# --- Téléassistance (séance vidéo JaaS) -------------------------------------------
+
+SESSION_STATES = (S.ACCEPTED, S.INFO_REQUESTED, S.ANSWERED)
+
+
+def _require_video():
+    from apps.core.exceptions import ServiceUnavailable
+
+    from . import video
+
+    if not video.is_configured():
+        raise ServiceUnavailable(
+            "La vidéo de téléassistance n'est pas configurée sur ce serveur.",
+            code="video_not_configured",
+        )
+    return video
+
+
+def schedule_session(obj: R, *, user, scheduled_at, http_request=None) -> R:
+    """Le spécialiste en charge planifie (ou replanifie) la séance ; passage en téléassistance."""
+    video = _require_video()
+    if obj.specialist_id != user.pk:
+        raise PermissionDenied("Réservé au spécialiste en charge de la demande.")
+    now = timezone.now()
+    if scheduled_at < now - timedelta(minutes=5):
+        raise ValidationError(
+            {"scheduled_at": ["La séance ne peut pas être planifiée dans le passé."]}
+        )
+    if scheduled_at > now + timedelta(days=30):
+        raise ValidationError({"scheduled_at": ["Au plus 30 jours à l'avance."]})
+    rescheduled = bool(obj.session_scheduled_at)
+    obj = records.transition(
+        obj,
+        user=user,
+        entity=ENTITY,
+        field="status",
+        allowed_from=SESSION_STATES,
+        changes={
+            "mode": R.Mode.TELEASSISTANCE,
+            "session_url": obj.session_url or video.new_room_url(),
+            "session_scheduled_at": scheduled_at,
+        },
+        action="session_schedule",
+        request=http_request,
+    )
+    _notify(
+        [obj.requester],
+        "Séance de téléassistance replanifiée"
+        if rescheduled
+        else "Séance de téléassistance planifiée",
+        obj,
+        actor=user,
+    )
+    return obj
+
+
+def cancel_session(obj: R, *, user, http_request=None) -> R:
+    if obj.specialist_id != user.pk:
+        raise PermissionDenied("Réservé au spécialiste en charge de la demande.")
+    if not obj.session_scheduled_at:
+        raise InvalidState("Aucune séance planifiée.")
+    obj = records.transition(
+        obj,
+        user=user,
+        entity=ENTITY,
+        field="status",
+        allowed_from=SESSION_STATES,
+        # Nouvelle salle à la prochaine planification : l'ancien lien devient inutilisable.
+        changes={"session_url": "", "session_scheduled_at": None},
+        action="session_cancel",
+        request=http_request,
+    )
+    _notify([obj.requester], "Séance de téléassistance annulée", obj, actor=user)
+    return obj
+
+
+def join_session(obj: R, *, user, is_specialist: bool, http_request=None) -> dict:
+    """Jeton d'entrée en séance, pour un participant de la demande uniquement."""
+    video = _require_video()
+    if obj.status not in SESSION_STATES:
+        raise InvalidState("La séance n'est accessible que pendant la prise en charge.")
+    if not (obj.session_url and obj.session_scheduled_at):
+        raise InvalidState("Aucune séance planifiée.", code="session_not_scheduled")
+    opens_at = obj.session_scheduled_at - timedelta(
+        minutes=settings.TELEASSISTANCE_JOIN_EARLY_MINUTES
+    )
+    if timezone.now() < opens_at:
+        raise InvalidState(
+            "La salle ouvre "
+            f"{settings.TELEASSISTANCE_JOIN_EARLY_MINUTES} minutes avant l'heure prévue.",
+            code="session_not_open",
+        )
+    payload = video.join_payload(user, obj.session_url, moderator=is_specialist)
+    _audit("session_join", user, obj, http_request, role=user.role)
+    return payload

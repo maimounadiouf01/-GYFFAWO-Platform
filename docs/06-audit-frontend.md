@@ -650,3 +650,71 @@ Le pied de la carte « Échanges » d'une demande close indique désormais que l
 3. Contrôle des codes de structure (super-admin).
 4. Déploiement du backend, puis du frontend.
 5. Contrôle rapide des parcours ci-dessus avec de vrais comptes, sans donnée fictive.
+
+## 18. Téléassistance vidéo (JaaS / 8x8)
+
+Décision du chef de projet (28/12/2026) : JaaS, de préférence à un Jitsi auto-hébergé (serveur à maintenir, incompatible avec Render) ou à un lien externe saisi à la main (aucun contrôle sur qui reçoit le lien). L'intégration de meet.jit.si dans une page n'est plus prise en charge par Jitsi. **Impact** : la vidéo transite par l'infrastructure de 8x8 et devient payante au-delà de l'offre gratuite (25 utilisateurs actifs par mois, conditions à vérifier avant le pilote).
+
+### 18.0 Activer la vidéo en production
+1. Créer un compte sur la console JaaS (https://jaas.8x8.vc), puis générer une clé API dans **API Keys** et télécharger la clé privée (PEM).
+2. Dans Render (service backend), renseigner :
+   - `JAAS_APP_ID` : l'AppID (`vpaas-magic-cookie-…`) ;
+   - `JAAS_API_KEY_ID` : l'identifiant complet de la clé (`vpaas-magic-cookie-…/xxxxxx`) ;
+   - `JAAS_PRIVATE_KEY` : le contenu du PEM, sur plusieurs lignes ou avec des `\n`.
+3. Redéployer le backend. Le nouveau paquet `cryptography` est installé par `requirements/base.txt`. Vérifier ensuite que `GET /api/v1/teleexpertise/requests/video-status/` renvoie `"enabled": true`.
+4. Dans la console JaaS, désactiver aussi l'enregistrement et la diffusion au niveau du compte, et vérifier que l'entrée dans les salles exige un jeton.
+5. Faire un essai réel entre un compte sage-femme et un compte gynécologue.
+
+Ne jamais versionner la clé privée. En cas de fuite, la révoquer dans la console JaaS. Variables facultatives : `JAAS_TOKEN_TTL_MINUTES` (120), `TELEASSISTANCE_JOIN_EARLY_MINUTES` (30).
+
+### 18.1 Backend
+- `apps/teleexpertise/video.py` :
+  - salle privée au nom aléatoire ;
+  - jeton RS256 limité à la salle, de courte durée (120 min par défaut) ;
+  - enregistrement, diffusion, transcription, appels et envoi de fichiers désactivés ;
+  - spécialiste modérateur ; ni e-mail ni photo dans le jeton.
+- Routes (contrat OpenAPI régénéré, aucune migration) :
+  - `GET /teleexpertise/requests/video-status/` : disponibilité, sans secret ;
+  - `POST` et `DELETE /teleexpertise/requests/{id}/session/` : planifier, replanifier ou annuler (spécialiste en charge) ;
+  - `POST /teleexpertise/requests/{id}/session/join/` : jeton d'entrée (soignant demandeur ou spécialiste en charge), réponse `Cache-Control: no-store`.
+- Règles :
+  - séance possible uniquement pendant la prise en charge ;
+  - planification entre maintenant et 30 jours ;
+  - salle ouverte 30 min avant l'heure ;
+  - une annulation rend l'ancienne salle inutilisable ;
+  - sans configuration, réponse 503 `video_not_configured`.
+- Traçabilité et notifications : `session_schedule`, `session_cancel` et `session_join` sont journalisés. Le demandeur est notifié sans contenu médical.
+- Dépendance ajoutée : `cryptography==51.0.1`, nécessaire à la signature RS256.
+
+### 18.2 Frontend
+- Carte « Téléassistance » en tête du détail d'une demande :
+  - date de la séance et état de la salle ;
+  - « Rejoindre la séance » ;
+  - planifier, replanifier ou annuler (spécialiste en charge) ;
+  - avertissement explicite si la vidéo n'est pas configurée ;
+  - blocage hors connexion.
+- Salle plein écran :
+  - API JaaS chargée uniquement depuis `https://8x8.vc/` ;
+  - page de vérification du micro et de la caméra, nom professionnel pré-rempli ;
+  - message de connexion, écran d'erreur avec « Réessayer », bouton « Quitter la séance » ;
+  - jeton gardé en mémoire uniquement.
+- Tableaux de bord sage-femme et gynécologue : bloc « Séances de téléassistance », affiché seulement s'il existe une séance planifiée.
+
+### 18.3 Vérifications
+- Backend : 191 tests réussis, dont 7 nouveaux (`tests/test_teleassistance.py`) :
+  - format et signature du jeton vérifiés avec la clé publique ;
+  - restrictions par rôle et par structure ;
+  - fenêtre d'ouverture ;
+  - annulation et nouvelle salle ;
+  - refus hors prise en charge ;
+  - audit et notification.
+- `ruff` OK, OpenAPI validé.
+- Frontend : `tsc` 0 erreur, Vitest 26/26, build OK.
+- Essai réel dans Chrome avec une clé locale jetable et un AppID fictif :
+  - planification et jeton : OK ;
+  - le script 8x8 se charge ;
+  - le cadre reçoit les autorisations caméra et micro ;
+  - la page de vérification s'affiche en français avec le nom pré-rempli.
+- **Non vérifié** : l'entrée effective dans une salle, qui exige un vrai compte JaaS (AppID et clé). Ce test reste à faire une fois les variables renseignées sur Render.
+
+La ligne « Vidéo / téléassistance en direct » de la liste des fonctionnalités non disponibles (§5, §17.4) est donc remplacée par : **disponible dès que JaaS est configuré**.

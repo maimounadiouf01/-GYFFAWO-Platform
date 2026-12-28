@@ -53,6 +53,8 @@ import type {
   TeleMessage,
   TeleMessageKind,
   TeleRequest,
+  SessionJoin,
+  VideoStatus,
   TimelineEvent,
   User,
   UUID,
@@ -290,6 +292,14 @@ export const api = {
     ) => http.post<SpecialistOpinion>(`/teleexpertise/requests/${id(requestId)}/opinions/`, body),
     close: (requestId: UUID, final_decision: string) =>
       http.post<TeleRequest>(`/teleexpertise/requests/${id(requestId)}/close/`, { final_decision }),
+    /** Téléassistance : disponibilité de la vidéo sur ce serveur (JaaS configuré ou non). */
+    videoStatus: () => http.get<VideoStatus>("/teleexpertise/requests/video-status/"),
+    /** Spécialiste en charge : planifie ou replanifie la séance vidéo. */
+    scheduleSession: (requestId: UUID, scheduled_at: string) =>
+      http.post<TeleRequest>(`/teleexpertise/requests/${id(requestId)}/session/`, { scheduled_at }),
+    cancelSession: (requestId: UUID) => http.delete<TeleRequest>(`/teleexpertise/requests/${id(requestId)}/session/`),
+    /** Participants : jeton d'entrée de courte durée (gardé en mémoire, jamais stocké). */
+    joinSession: (requestId: UUID) => http.post<SessionJoin>(`/teleexpertise/requests/${id(requestId)}/session/join/`),
     cancel: (requestId: UUID) => http.post<TeleRequest>(`/teleexpertise/requests/${id(requestId)}/cancel/`),
   },
 

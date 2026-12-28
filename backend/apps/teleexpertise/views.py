@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Case, IntegerField, Value, When
 from drf_spectacular.utils import extend_schema
@@ -33,12 +34,15 @@ class TeleexpertiseRequestViewSet(
     ou `?scope=mine` (spécialiste : demandes assignées).
     Tri : `?ordering=urgency` (très urgente d'abord, puis la plus ancienne) ; par
     défaut, la plus récemment soumise d'abord.
+
+    Téléassistance : `video-status`, `session` (POST planifier, DELETE annuler, spécialiste en
+    charge) et `session/join` (participants : jeton JaaS de courte durée).
     """
 
     serializer_class = s.TeleexpertiseRequestSerializer
     permission_classes = [IsClinician]
     audit_resource_type = services.ENTITY
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
         qs = policies.visible_requests(self.request.user).select_related(
@@ -270,3 +274,60 @@ class TeleexpertiseRequestViewSet(
         return Response(
             self._serialize(services.cancel(obj, user=request.user, http_request=request))
         )
+
+    @extend_schema(request=None, responses={200: s.VideoStatusSerializer})
+    @action(detail=False, methods=["get"], url_path="video-status", pagination_class=None)
+    def video_status(self, request):
+        """Disponibilité de la vidéo de téléassistance sur ce serveur (aucun secret exposé)."""
+        from . import video
+
+        return Response(
+            {
+                "enabled": video.is_configured(),
+                "provider": "jaas",
+                "join_early_minutes": settings.TELEASSISTANCE_JOIN_EARLY_MINUTES,
+            }
+        )
+
+    @extend_schema(
+        methods=["post"],
+        request=s.SessionScheduleSerializer,
+        responses={200: s.TeleexpertiseRequestSerializer},
+        description="Planifie ou replanifie la séance (spécialiste en charge).",
+    )
+    @extend_schema(
+        methods=["delete"],
+        request=None,
+        responses={200: s.TeleexpertiseRequestSerializer},
+        description="Annule la séance planifiée (spécialiste en charge).",
+    )
+    @action(detail=True, methods=["post", "delete"])
+    def session(self, request, pk=None):
+        obj = self.get_object()
+        if request.method == "DELETE":
+            obj = services.cancel_session(obj, user=request.user, http_request=request)
+            return Response(self._serialize(obj))
+        payload = s.SessionScheduleSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        obj = services.schedule_session(
+            obj,
+            user=request.user,
+            scheduled_at=payload.validated_data["scheduled_at"],
+            http_request=request,
+        )
+        return Response(self._serialize(obj))
+
+    @extend_schema(request=None, responses={200: s.SessionJoinSerializer})
+    @action(detail=True, methods=["post"], url_path="session/join")
+    def session_join(self, request, pk=None):
+        """Jeton d'entrée en séance : spécialiste en charge ou soignant demandeur."""
+        obj = self.get_object()
+        specialist = policies.is_assigned_specialist(request.user, obj)
+        if not (specialist or policies.is_requester_side(request.user, obj)):
+            self.permission_denied(request, "Vous ne participez pas à cette demande.")
+        data = services.join_session(
+            obj, user=request.user, is_specialist=specialist, http_request=request
+        )
+        response = Response(data)
+        response["Cache-Control"] = "no-store"
+        return response

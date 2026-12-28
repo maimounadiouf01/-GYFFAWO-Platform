@@ -170,6 +170,44 @@ function TeleRow({ item, showActivity = false, patientName }: { item: TeleListIt
 
 const countOf = (query: { data?: { count: number } }) => query.data?.count ?? "—";
 
+/** Séances de téléassistance planifiées (à venir ou en cours depuis moins de 2 h). */
+function upcomingSessions(items: TeleListItem[]) {
+  const from = Date.now() - 2 * 3_600_000;
+  return items
+    .flatMap((item) => (isPoolItem(item) ? [] : [item]))
+    .filter((item) => item.mode === "teleassistance" && item.session_scheduled_at && ["accepted", "info_requested", "answered"].includes(item.status))
+    .filter((item) => new Date(item.session_scheduled_at as string).getTime() >= from)
+    .sort((a, b) => (a.session_scheduled_at as string).localeCompare(b.session_scheduled_at as string));
+}
+
+function SessionsCard({ items, label }: { items: ReturnType<typeof upcomingSessions>; label: (item: ReturnType<typeof upcomingSessions>[number]) => string }) {
+  if (items.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader title="Séances de téléassistance" subtitle="Séances vidéo planifiées par ordre chronologique" icon="video" />
+      <ul className="-my-1 space-y-0.5">
+        {items.slice(0, 5).map((item) => {
+          const start = item.session_scheduled_at as string;
+          const isToday = dayKey(start) === dayKey(new Date());
+          return (
+            <li key={item.id}>
+              <Link to={`/teleexpertise/${item.id}`} className="ui-row-link">
+                <span className="min-w-0">
+                  <span className="ui-row-title">
+                    {isToday ? "Aujourd'hui" : formatDate(start)} à {formatTime(start)}
+                  </span>
+                  <span className="ui-row-meta">{label(item)}</span>
+                </span>
+                <Icon name="chevronRight" size={16} className="shrink-0 text-ink-muted" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 // --- Sage-femme / infirmier·ère -------------------------------------------------
 
 export function ClinicianHome() {
@@ -372,6 +410,7 @@ export function ClinicianHome() {
 
         <div className="min-w-0 space-y-6">
           <div className="hidden xl:block">{taskPanel}</div>
+          <SessionsCard items={upcomingSessions(activeTele)} label={(item) => `${patientName(item.patient)} · ${item.specialist_name ? `Dr ${item.specialist_name}` : "Spécialiste"}`} />
           <ListCard
             title="Échanges avec les spécialistes"
             subtitle={tele.data ? `${activeTele.length} demande(s) active(s) · ${awaitingSpecialist} chez un spécialiste` : "Demandes d'avis actives, dernière activité en premier"}
@@ -459,6 +498,10 @@ export function SpecialistHome() {
           />
         </div>
         <div className="min-w-0 space-y-6">
+          <SessionsCard
+            items={upcomingSessions([...(toAnswer.data?.results ?? []), ...(waitingInfo.data?.results ?? []), ...(answered.data?.results ?? [])])}
+            label={(item) => `${item.requester_structure_name}${item.patient_record_number ? ` · Dossier ${item.patient_record_number}` : ""}`}
+          />
           <ListCard
             title="En attente de compléments"
             subtitle="Informations demandées au soignant"

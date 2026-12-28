@@ -503,6 +503,25 @@ export type OpinionRecommendation =
   | "teleassistance"
   | "other";
 
+/** Téléassistance : disponibilité de la vidéo (aucun secret exposé). */
+export interface VideoStatus {
+  enabled: boolean;
+  provider: "jaas";
+  join_early_minutes: number;
+}
+
+/** Entrée en séance JaaS : jeton de courte durée, gardé en mémoire uniquement. */
+export interface SessionJoin {
+  domain: string;
+  script_url: string;
+  room_name: string;
+  jwt: string;
+  display_name: string;
+  moderator: boolean;
+  /** Expiration du jeton, en secondes Unix. */
+  expires_at: number;
+}
+
 export interface SpecialistOpinion {
   id: UUID;
   opinion: string;

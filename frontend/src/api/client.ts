@@ -15,7 +15,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
 const PUBLIC_PATHS = new Set(["/auth/login/", "/auth/refresh/", "/auth/register/"]);
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
 export type FieldErrors = Record<string, string[]>;
@@ -254,6 +254,7 @@ export const http = {
   get: <T>(path: string, query?: Query) => request<T>(`${path}${buildQuery(query)}`),
   post: <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body }),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body }),
+  delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   upload: <T>(path: string, form: FormData) =>
     request<T>(path, { method: "POST", body: form, timeoutMs: UPLOAD_TIMEOUT_MS }),
 };

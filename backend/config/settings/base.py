@@ -208,6 +208,16 @@ TELEEXPERTISE_ACCESS_AFTER_CLOSE_DAYS = env.int("TELEEXPERTISE_ACCESS_AFTER_CLOS
 # Décision du chef de projet (17/12/2026) : non exigé (l'indication relève du soignant) ;
 # à rediscuter après la présentation.
 TELEEXPERTISE_REQUIRES_CONSENT = env.bool("TELEEXPERTISE_REQUIRES_CONSENT", default=False)
+# Téléassistance vidéo (JaaS / 8x8). Vides : vidéo indisponible, signalée comme telle.
+# JAAS_API_KEY_ID : identifiant « vpaas-magic-cookie-…/clé » de la console JaaS ;
+# JAAS_PRIVATE_KEY : clé privée RSA (PEM) associée, sauts de ligne éventuellement écrits « \n ».
+JAAS_APP_ID = env("JAAS_APP_ID", default="")
+JAAS_API_KEY_ID = env("JAAS_API_KEY_ID", default="")
+JAAS_PRIVATE_KEY = env("JAAS_PRIVATE_KEY", default="")
+# Durée de validité d'un jeton d'entrée en séance (minutes).
+JAAS_TOKEN_TTL_MINUTES = env.int("JAAS_TOKEN_TTL_MINUTES", default=120)
+# Ouverture de la salle avant l'heure prévue (minutes).
+TELEASSISTANCE_JOIN_EARLY_MINUTES = env.int("TELEASSISTANCE_JOIN_EARLY_MINUTES", default=30)
 # Synchronisation : délai de stabilisation (s) avant qu'un changement soit
 # servi par /sync/pull/, et volumes maximums par appel.
 SYNC_SETTLE_SECONDS = env.int("SYNC_SETTLE_SECONDS", default=5)

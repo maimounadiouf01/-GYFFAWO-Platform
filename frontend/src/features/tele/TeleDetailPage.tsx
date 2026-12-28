@@ -36,6 +36,7 @@ import {
 import { isFieldClinician, isSpecialist } from "../../lib/roles";
 import { useOffline } from "../../offline/OfflineContext";
 import { usePatients, useStructures } from "../shared/lookups";
+import { TeleassistanceCard } from "./Teleassistance";
 
 
 type Summary = Record<string, unknown>;
@@ -612,6 +613,7 @@ export function TeleDetailPage() {
             <div className="space-y-5">
               {/* Mobile et tablette : les actions passent avant le détail. */}
               <div className="space-y-5 empty:hidden xl:hidden">{actionCards}</div>
+              <TeleassistanceCard request={full} isAssigned={isAssigned} isRequester={isRequester} title={full.patient_record_number ? `Dossier ${full.patient_record_number}` : "Demande d'avis"} />
               <Card>
                 <CardHeader
                   title="Question"

@@ -209,3 +209,25 @@ class SpecialistSerializer(serializers.Serializer):
     id = serializers.UUIDField(read_only=True)
     first_name = serializers.CharField(read_only=True)
     last_name = serializers.CharField(read_only=True)
+
+
+class SessionScheduleSerializer(serializers.Serializer):
+    scheduled_at = serializers.DateTimeField()
+
+
+class VideoStatusSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+    provider = serializers.CharField()
+    join_early_minutes = serializers.IntegerField()
+
+
+class SessionJoinSerializer(serializers.Serializer):
+    """Paramètres d'entrée en séance (jeton à usage immédiat, jamais stocké côté client)."""
+
+    domain = serializers.CharField()
+    script_url = serializers.URLField()
+    room_name = serializers.CharField()
+    jwt = serializers.CharField()
+    display_name = serializers.CharField()
+    moderator = serializers.BooleanField()
+    expires_at = serializers.IntegerField(help_text="Expiration du jeton (secondes Unix).")
